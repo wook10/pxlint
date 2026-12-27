@@ -122,7 +122,7 @@ describe('mcp', () => {
   it('실패한 호출의 이유를 AI가 읽을 수 있게 돌려주고 서버는 계속 동작한다', async () => {
     const missing = await call('spec', { snapshot: join(dir, 'none.json') });
     assert.equal(missing.isError, true);
-    assert.match(missing.content[0]!.text, /none\.json/);
+    assert.match(missing.content[0]!.text, /파일이 없습니다.*none\.json/);
     const invalid = await call('check', { url: 'localhost', snapshot: 3 });
     assert.equal(invalid.isError, true);
     assert.equal((await checkPage('')).status, 'review');

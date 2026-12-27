@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { parseArgs, stripVTControlCharacters } from 'node:util';
+import { inspect, parseArgs, stripVTControlCharacters } from 'node:util';
 
 import { checkFiles } from './check.ts';
 import { CONFIG_PATH, DIR, loadConfig, type CheckInput } from './config.ts';
@@ -91,7 +91,9 @@ async function checkAll() {
     } catch (error) {
       // 한 화면을 열지 못해도 나머지 화면의 결과는 보여준다.
       const outcome = stripVTControlCharacters(error instanceof Error ? error.message : String(error)).trim();
-      console.log(`실패: 검사하지 못함. ${outcome}`);
+      // 프로그램 오류의 코드 위치는 터미널에만 남긴다. 리포트는 남에게 보낼 수 있다.
+      const isExpected = error instanceof Error && error.constructor === Error;
+      console.log(`실패: 검사하지 못함. ${isExpected ? outcome : inspect(error)}`);
       screens.push({ url, details, outcome });
     }
     console.log('');

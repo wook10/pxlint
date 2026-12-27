@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { McpServer } from '@modelcontextprotocol/server';
@@ -12,6 +12,7 @@ import { parseFigmaUrl } from './figma.ts';
 import { readScript } from './figma-script.ts';
 import { listFixes } from './fixes.ts';
 import { renderSpec } from './render-spec.ts';
+import { STILL_CHANGING } from './report.ts';
 import { NO_TOKEN, pull, readToken, saveDesign, type Snapshot } from './snapshot.ts';
 
 const INSTRUCTIONS = `피그마 시안과 브라우저에 그려진 화면의 수치를 비교한다.
@@ -98,7 +99,10 @@ ${readScript(nodeId)}`);
       inputSchema: z.object({ snapshot: snapshotInput }),
       annotations: { readOnlyHint: true },
     },
-    async (input) => text(renderSpec(JSON.parse(await readFile(input.snapshot, 'utf8')) as Snapshot)),
+    async ({ snapshot }) => {
+      if (!existsSync(snapshot)) throw new Error(`파일이 없습니다: ${snapshot}`);
+      return text(renderSpec(JSON.parse(await readFile(snapshot, 'utf8')) as Snapshot));
+    },
   );
 
   server.registerTool(
@@ -124,6 +128,7 @@ function summarize(result: CheckResult) {
     );
   return {
     status: verdictOf(result),
+    ...(result.isStillChanging && { warning: STILL_CHANGING }),
     counts,
     fixes: listFixes(result),
     unchecked: list('unchecked'),

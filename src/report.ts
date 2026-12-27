@@ -3,10 +3,12 @@ import type { Finding, Status } from './compare.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export const VERDICTS: Record<Verdict, string> = { pass: '통과', review: '확인 필요', fail: '실패' };
+export const STILL_CHANGING = '화면이 10초 넘게 계속 바뀌어 바뀌는 중에 쟀습니다. 결과가 실제와 다를 수 있습니다.';
 
 export function renderReport(result: CheckResult): string {
   const { counts, layers, unmapped, unmappedOther } = result;
   const lines: string[] = [];
+  if (result.isStillChanging) lines.push(`주의: ${STILL_CHANGING}`, '');
 
   const brokenFonts = layers.flatMap(({ name, findings }) =>
     findings.filter(({ path, status }) => path === 'typography.fontFamily' && status === 'fail').map((finding) => ({ name, ...finding })),

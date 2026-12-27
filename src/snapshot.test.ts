@@ -233,6 +233,7 @@ describe('saveDesign', () => {
   it('옮기다 달라진 결과와 다른 레이어의 결과는 저장하지 않는다', async () => {
     const output = await run(card());
     await assert.rejects(saveDesign(LINK, output.replace('320', '321'), undefined, dir), /내용이 다릅니다/);
+    await assert.rejects(saveDesign(LINK, '[]', undefined, dir), /내용이 다릅니다/);
     await assert.rejects(saveDesign(LINK.replace('1-2', '1-9'), output, undefined, dir), /1:9 레이어인데 읽은 시안은 1:2/);
   });
 
