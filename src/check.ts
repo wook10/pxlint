@@ -761,7 +761,9 @@ function toRenderedSpec(
   const wanted = design.fill?.background;
   const showsBackdrop = !background && !hasBackgroundImage && wanted && backdrop && isSameColor(wanted, backdrop);
   spec.fill = { background: showsBackdrop ? backdrop : background };
-  if (hasBackgroundImage) unsupported['fill.background'] = '배경 이미지나 그라데이션';
+  // 시안의 그라데이션 글자를 글자 모양으로 자른 배경으로 칠했으면 상자의 배경이 아니다.
+  const paintsText = element.isClippedToText && isPicture(node);
+  if (hasBackgroundImage && !paintsText) unsupported['fill.background'] = '배경 이미지나 그라데이션';
   readLines(design, element, spec, unsupported);
   if (design.fill && !design.border && isFilledByBorder(element)) {
     spec.fill = { background: Object.values(element.border)[0]?.color };
