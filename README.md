@@ -224,6 +224,17 @@ claude mcp add pxlint -- node node_modules/@wook10-dev/pxlint/dist/cli.js mcp
 
 다른 도구에서는 `node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`를 stdio 방식의 MCP 서버로 등록합니다.
 
+ChatGPT는 데스크톱 앱이나 Codex에서 씁니다. 둘이 함께 쓰는 설정 파일 `~/.codex/config.toml`에 아래를 적고 다시 시작합니다. `cwd`에는 화면을 만드는 프로젝트 폴더의 전체 경로를 적습니다. 웹(chatgpt.com)은 원격 MCP 서버만 쓰므로 연결할 수 없습니다.
+
+```toml
+[mcp_servers.pxlint]
+command = "node"
+args = ["node_modules/@wook10-dev/pxlint/dist/cli.js", "mcp"]
+cwd = "/프로젝트/전체/경로"
+```
+
+윈도우 경로는 `"C:/Users/me/app"`처럼 `/`로 적습니다.
+
 프로젝트 폴더의 `.env`에 [피그마 토큰](#1-시안-저장)을 적어 두면 AI가 시안을 받는 것부터 비교까지 합니다. 토큰은 AI와의 대화에 붙여넣지 마세요. 개발 서버를 켜고 이렇게 요청합니다.
 
 > pxlint로 http://localhost:3000 을 <피그마 링크> 시안과 비교하고, 통과할 때까지 고쳐줘
