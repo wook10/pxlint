@@ -49,6 +49,21 @@ describe('설정 파일로 check', () => {
     assert.equal(status, 1);
   });
 
+  it('--strict면 확인 필요도 실패로 끝낸다', async () => {
+    const pc = design('1:1', 1200, 80);
+    const missing = { id: '3:1', name: 'Missing', type: 'RECTANGLE', absoluteBoundingBox: { x: 0, y: 0, width: 10, height: 10 }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }] };
+    await writeFile(join(dir, 'review.json'), JSON.stringify({ document: { ...pc.document, children: [missing] } }));
+    const screens = [{ url: page(60), snapshot: 'review.json' }];
+    const loose = await run(screens);
+    assert.match(loose.stdout, /전체 화면 1개: 통과 0, 확인 필요 1, 실패 0/);
+    assert.equal(loose.status, 0);
+    assert.equal((await run(screens, '--strict')).status, 1);
+    assert.equal((await run([{ url: page(60), snapshot: 'pc.json' }], '--strict')).status, 0);
+    const single = spawnSync(process.execPath, [CLI, 'check', page(60), 'review.json', '--strict'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(single.status, 1);
+    assert.equal(single.stderr, '');
+  });
+
   it('프로그램 오류는 코드 위치까지 보여준다', async () => {
     await writeFile(join(dir, 'broken.json'), '{');
     const { status, stdout } = await run([{ url: page(60), snapshot: 'broken.json' }]);
