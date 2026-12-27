@@ -53,6 +53,7 @@ const CSS_NAMES: Record<string, string> = {
   gap: '앞 요소와의 간격',
   pixels: '그림',
   'fill.background': 'background-color',
+  'typography.textCase': 'text-transform',
 };
 
 function cssName(path: string): string {

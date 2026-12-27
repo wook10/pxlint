@@ -44,6 +44,15 @@ export interface Measured {
   lineHeight?: number;
   letterSpacing: number;
   color: RGBA;
+  fontStyle: string;
+  textDecoration: string;
+  /** 글자 모양을 실제로 바꾼 text-transform. 없으면 none */
+  textCase: string;
+  /** text-transform을 적용해 화면에 보이는 글자 */
+  shown: string;
+  textShadow: string;
+  /** 자신이나 조상에 걸린 CSS filter */
+  filter?: string;
 }
 
 export interface UsedFont {
@@ -253,14 +262,54 @@ function measureInPage(elements: Element[]): Measured[] {
           })
           .filter(({ color }) => color.a > 0);
 
+  const transform = (text: string, textTransform: string) => {
+    if (textTransform === 'uppercase') return text.toUpperCase();
+    if (textTransform === 'lowercase') return text.toLowerCase();
+    if (textTransform === 'capitalize') return text.replace(/(^|\s)(\p{L})/gu, (_, space, letter) => space + letter.toUpperCase());
+    return text;
+  };
+
+  /** 글자에 그어진 선. 조상의 선도 안쪽 글자까지 긋지만 inline-block이나 띄운 요소 안으로는 이어지지 않는다. */
+  const linesOn = (element: Element): string[] => {
+    const lines: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const { textDecorationLine, display, position, float } = getComputedStyle(node);
+      if (textDecorationLine !== 'none') lines.push(...textDecorationLine.split(' '));
+      if (display.startsWith('inline-') || position === 'absolute' || position === 'fixed' || float !== 'none') break;
+    }
+    return lines;
+  };
+
+  /** 글자마다 다를 수 있어 글자가 든 요소를 모두 본다. */
+  const decorationOf = (element: Element, field: CSSStyleDeclaration | undefined, content: string) => {
+    const parts = field
+      ? [{ style: field, text: content, lines: field.textDecorationLine === 'none' ? [] : field.textDecorationLine.split(' ') }]
+      : textNodesOf(element).flatMap((node) => {
+          const parent = node.parentElement!;
+          const text = node.textContent ?? '';
+          return text.trim() && parent.checkVisibility() ? [{ style: getComputedStyle(parent), text, lines: linesOn(parent) }] : [];
+        });
+    const changed = parts.find(({ style, text }) => transform(text, style.textTransform) !== text);
+    return {
+      fontStyle: parts.find(({ style }) => style.fontStyle !== 'normal')?.style.fontStyle ?? 'normal',
+      textDecoration: [...new Set(parts.flatMap(({ lines }) => lines))].join(' ') || 'none',
+      textCase: changed?.style.textTransform ?? 'none',
+      shown: parts.map(({ style, text }) => transform(text, style.textTransform)).join(''),
+      textShadow: parts.map(({ style }) => style.textShadow).find((css) => toShadows(css).length > 0) ?? 'none',
+    };
+  };
+
   return elements.map((element) => {
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
     const box = toRect(rect.left, rect.top, rect.right, rect.bottom);
 
     let opacity = style.visibility === 'visible' ? 1 : 0;
+    const filters: string[] = [];
     for (let node: Element | null = element; node; node = node.parentElement) {
-      opacity *= Number(getComputedStyle(node).opacity);
+      const { opacity: own, filter } = getComputedStyle(node);
+      opacity *= Number(own);
+      if (filter !== 'none') filters.push(filter);
     }
 
     const border: Measured['border'] = {};
@@ -330,6 +379,8 @@ function measureInPage(elements: Element[]): Measured[] {
       lineHeight,
       letterSpacing,
       color: toColor(textStyle.color),
+      ...decorationOf(element, field && textStyle, content),
+      filter: filters.join(' ') || undefined,
     };
   });
 }

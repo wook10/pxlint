@@ -82,6 +82,10 @@ describe('toStyleSpec', () => {
       fontWeight: 600,
       lineHeight: 22.4,
       letterSpacing: -0.32,
+      fontStyle: 'normal',
+      textDecoration: 'none',
+      textCase: 'none',
+      textShadow: 'none',
       color: { r: 20, g: 17, b: 15, a: 1 },
     });
   });
@@ -128,7 +132,7 @@ describe('toStyleSpec', () => {
     const spec = read(card, { effects });
     assert.deepEqual(spec.shadow?.map(({ inset, spread }) => [inset, spread]), [[false, 0], [true, 0]]);
     assert.deepEqual(Object.keys(spec.unsupported ?? {}), ['effect.LAYER_BLUR']);
-    assert.ok(read(title, { effects }).unsupported?.shadow);
+    assert.ok(read(title, { effects }).unsupported?.['typography.textShadow']);
   });
 
   it('글자마다 다른 속성만 미검사로 남긴다', () => {
