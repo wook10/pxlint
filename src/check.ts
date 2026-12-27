@@ -728,19 +728,29 @@ function excludeInvisibleSize(node: FigmaNode, design: StyleSpec, rendered: Styl
 }
 
 /** 한 줄 글자는 행간이 달라도 같은 자리에 보일 수 있으므로, 행간이 다르면 줄의 가운데가 놓인 위치로 비교한다. */
-function centerLine(node: FigmaNode, design: StyleSpec, rendered: StyleSpec, { lines }: Measured): boolean {
+function centerLine(node: FigmaNode, design: StyleSpec, rendered: StyleSpec, { lines, text }: Measured): boolean {
   const wanted = design.typography?.lineHeight;
   const actual = rendered.typography?.lineHeight;
   if (wanted !== undefined && actual !== undefined && Math.abs(wanted - actual) <= DEFAULT_TOLERANCE.style) return false;
   const { height } = design.box ?? {};
   const { y, height: renderedHeight } = rendered.box ?? {};
   if (height === undefined || y === undefined || renderedHeight === undefined) return false;
-  if (!hasLineHeight(node) || !isSingleLine(node) || lines !== 1) return false;
-  rendered.box = { ...rendered.box, y: y + (renderedHeight - height) / 2, height };
+  if (lines !== 1 || node.characters?.trim().includes('\n')) return false;
+  const isAutoHeight = hasLineHeight(node);
+  if (isAutoHeight) {
+    if (!isSingleLine(node)) return false;
+    rendered.box = { ...rendered.box, y: y + (renderedHeight - height) / 2, height };
+  } else {
+    // placeDown은 줄의 위나 아래를 맞추므로 행간이 다르면 줄의 가운데가 어긋난 만큼 더해야 한다. 칸의 높이는 그대로 비교한다.
+    const align = node.style?.textAlignVertical;
+    if (!align || !text || wanted === undefined) return false;
+    const shift = { CENTER: 0.5, BOTTOM: 1 }[align] ?? 0;
+    rendered.box = { ...rendered.box, y: y + (text.height - wanted) * (0.5 - shift) };
+  }
   const describe = (value: number | undefined) => (value === undefined ? '자동' : `${Math.round(value * 100) / 100}px`);
   const reason = `한 줄이라 글자가 놓인 위치로 비교함(시안 ${describe(wanted)}, 화면 ${describe(actual)}). 주변 간격이나 높이가 틀리면 행간부터 확인`;
   design.excluded = { ...design.excluded, 'typography.lineHeight': reason };
-  return true;
+  return isAutoHeight;
 }
 
 /** 내용이 매번 바뀌는 글자일 수도 있어서 실패로 치지 않는다. */
