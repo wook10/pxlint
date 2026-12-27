@@ -9,8 +9,8 @@ export const STILL_CHANGING = '화면이 10초 넘게 계속 바뀌어 바뀌는
 export const ORIGIN_PATHS = ['box.x', 'box.y', 'gap'];
 
 export function findingsWith(layers: LayerResult[], wanted: Status) {
-  return layers.flatMap(({ id, name, findings }) =>
-    findings.filter(({ status }) => status === wanted).map((finding) => ({ id, name, ...finding })),
+  return layers.flatMap(({ id, name, selector, isAutoLinked, findings }) =>
+    findings.filter(({ status }) => status === wanted).map((finding) => ({ id, name, selector, isAutoLinked, ...finding })),
   );
 }
 

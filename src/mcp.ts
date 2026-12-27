@@ -125,7 +125,13 @@ export type Summary = ReturnType<typeof summarize>;
 function summarize(result: CheckResult) {
   const { counts, layers, unmapped } = result;
   const list = (wanted: Status) =>
-    findingsWith(layers, wanted).map(({ id, name, path, reason }) => ({ layer: `${name} (${id})`, path, reason }));
+    findingsWith(layers, wanted).map(({ id, name, selector, isAutoLinked, path, reason }) => ({
+      layer: `${name} (${id})`,
+      selector,
+      ...(isAutoLinked && { autoLinked: true }),
+      path,
+      reason,
+    }));
   return {
     status: verdictOf(result),
     ...(result.isStillChanging && { warning: STILL_CHANGING }),
