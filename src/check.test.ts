@@ -419,6 +419,18 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(wrapped, 'fail'), ['1:2 box.y', '1:2 box.height', '1:2 typography.lineHeight']);
   });
 
+  it('REST로 받은 자동 행간은 화면이 normal이면 비교하지 않고, px로 지정하면 비교한다', async () => {
+    const base = text('1:2', 0, 0);
+    const auto = { ...base, ...rect(0, 0, Math.ceil(textWidth), 37), characters: 'Save\nSave' };
+    auto.style = { ...base.style, lineHeightPx: 18.4, lineHeightUnit: 'INTRINSIC_%' };
+    const lines = (lineHeight: string) =>
+      `<p data-figma-id="1:2" style="position:absolute;top:0;line-height:${lineHeight}">Save<br>Save</p>`;
+    const normal = await run(page([auto]), lines('normal'));
+    assert.ok(!paths(normal, 'fail').includes('1:2 typography.lineHeight'));
+    assert.ok(paths(normal, 'note').includes('1:2 typography.lineHeight'));
+    assert.ok(paths(await run(page([auto]), lines('30px')), 'fail').includes('1:2 typography.lineHeight'));
+  });
+
   it('시안에서 겹친 상자를 요소 하나에 연결하면 칠을 합쳐서 한 번만 비교한다', async () => {
     const inner = box('1:3', 0, { fills: [solid(0, 0, 0)], cornerRadius: 6 });
     const design = page([box('1:2', 0, { strokes: [solid(255, 0, 0)], strokeWeight: 1, children: [inner, text('1:4', 10, 10)] })]);

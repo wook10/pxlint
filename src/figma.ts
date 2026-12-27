@@ -28,6 +28,9 @@ interface FigmaTextStyle {
   lineHeightPx?: number;
   /** 플러그인 API로 읽은 시안에만 있다. 이때는 실제 행간을 알 수 없다. */
   lineHeightAuto?: boolean;
+  /** 아래 둘은 REST API로 받은 시안에만 있다. */
+  lineHeightUnit?: 'PIXELS' | 'FONT_SIZE_%' | 'INTRINSIC_%';
+  lineHeightPercent?: number;
   letterSpacing?: number;
   italic?: boolean;
   textCase?: string;
@@ -177,6 +180,11 @@ export function isSingleLine({ characters, absoluteBoundingBox: box, style = {} 
   if (!box || characters?.trim().includes('\n')) return false;
   const lineHeight = style.lineHeightPx ?? (style.fontSize ?? 0) * 1.2;
   return Math.round(box.height / lineHeight) <= 1;
+}
+
+/** REST API는 자동 행간을 글꼴 기본 행간의 100%로 알려준다. 이때 lineHeightPx는 실제 행간이다. */
+export function isIntrinsicLineHeight({ style }: FigmaNode): boolean {
+  return style?.lineHeightUnit === 'INTRINSIC_%' && (style.lineHeightPercent ?? 100) === 100;
 }
 
 export function isHugText({ type, style, layoutSizingHorizontal }: FigmaNode): boolean {

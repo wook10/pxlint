@@ -5,7 +5,7 @@ import { chromium, type CDPSession, type Page } from 'playwright';
 
 import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status } from './compare.ts';
 import { loadMapping, type CheckInput } from './config.ts';
-import { hasLineHeight, isDrawn, isGraphic, isHugText, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
+import { hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLineHeight, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
 import { comparePixels, type PixelResult, type Region } from './pixels.ts';
@@ -472,6 +472,10 @@ function readLayer(
     excludeHiddenRadius(node, design, rendered, element, root);
   }
   const isCentered = node.type === 'TEXT' && centerLine(node, design, rendered, element);
+  // 화면의 normal은 px 값이 없어 시안의 행간과 견줄 수 없다. px로 지정한 행간은 그대로 비교한다.
+  if (!isCentered && isIntrinsicLineHeight(node) && rendered.typography && rendered.typography.lineHeight === undefined) {
+    design.excluded = { ...design.excluded, 'typography.lineHeight': '피그마의 자동 행간과 화면의 normal은 수치로 비교할 수 없음' };
+  }
   const designBox = design.box as Rect | undefined;
   const renderedBox = rendered.box as Rect | undefined;
   const lineError = hasLineHeight(node) || node.style?.textAlignVertical ? element.textError + (isCentered ? textRounding(node) / 2 : 0) : 0;
