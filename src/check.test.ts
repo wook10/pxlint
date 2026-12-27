@@ -758,6 +758,22 @@ describe('check', { concurrency: 4 }, () => {
     }
   });
 
+  it('높이가 정해진 한 줄 글자는 행간이 달라도 줄의 가운데가 같으면 통과한다', async () => {
+    const width = Math.ceil(textWidth);
+    const aligned = (textAlignVertical: string): FigmaNode => ({
+      ...text('1:2', 0, 0),
+      ...rect(0, 0, width, 48),
+      layoutSizingVertical: 'FIXED',
+      style: { ...text('', 0, 0).style, textAlignVertical, textAutoResize: 'NONE' },
+    });
+    const html = (style: string) => `<p data-figma-id="1:2" style="width:${width}px;height:48px;${style}">Save</p>`;
+    const centered = await run(page([aligned('CENTER')]), html('line-height:48px'));
+    assert.deepEqual(paths(centered, 'fail'), []);
+    assert.ok(paths(centered, 'note').includes('1:2 typography.lineHeight'));
+    assert.deepEqual(paths(await run(page([aligned('TOP')]), html('line-height:48px')), 'fail'), ['1:2 box.y']);
+    assert.deepEqual(paths(await run(page([aligned('BOTTOM')]), html('line-height:48px')), 'fail'), ['1:2 box.y']);
+  });
+
   it('말줄임되거나 글자만큼만 넓은 요소도 글자가 놓인 위치로 비교한다', async () => {
     const centered = (width: number): FigmaNode => ({
       ...text('1:2', 0, 0),
