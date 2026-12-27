@@ -676,6 +676,12 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(await failures(1.5), []);
     assert.deepEqual(await failures(1.7, '#27272a'), ['1:2 pixels']);
     assert.deepEqual(await failures(1), ['1:2 pixels']);
+    const image = await draw(html(1.7));
+    const skipped = async (width: number, color?: string, skip: Record<string, string> = { pixels: '선 굵기가 다름' }) =>
+      paths(await run(design, html(width, color), { '1:2': { skip } }, {}, { image }), 'fail');
+    assert.deepEqual(await skipped(1), []);
+    assert.deepEqual(await skipped(1, '#d0021b'), ['1:2 pixels.color']);
+    assert.deepEqual(await skipped(1, '#d0021b', { pixels: '선', 'pixels.color': '강조색' }), []);
   });
 
   it('남는 자리를 채우는 빈 상자 뒤의 레이어는 밀리면 실패하고, 앞 상자가 커진 것만으로는 실패하지 않는다', async () => {
