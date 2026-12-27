@@ -283,3 +283,9 @@ npm install
 npm run typecheck
 npm test
 ```
+
+비교 방식을 바꾼 뒤에는 놓치는 것이 늘지 않았는지 확인합니다. 모든 화면이 통과하는 프로젝트의 폴더에서 화면을 띄운 채 실행하면, CSS로 일부러 틀리게 만든 화면을 몇 개 잡는지 셉니다.
+
+```sh
+node <pxlint 폴더>/scripts/mutate.ts
+```
