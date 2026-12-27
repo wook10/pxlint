@@ -318,6 +318,24 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(design, wrong, {}, {}, { image }), 'fail'), ['1:2 pixels', '1:3 pixels']);
   });
 
+  it('큰 상자나 이미지가 든 상자 안의 아이콘이 없으면 잡고, 비교할 수 없으면 연결 안 됨으로 남긴다', async () => {
+    const vector: FigmaNode = { id: '1:4', name: 'Vector', type: 'VECTOR', ...rect(300, 180, 24, 24), fills: [solid(0, 0, 0)] };
+    const icon = box('1:3', 0, { ...rect(300, 180, 24, 24), children: [vector] });
+    const photo = (x: number) => box('1:5', 0, { ...rect(x, 0, 100, 40), fills: [{ type: 'IMAGE', blendMode: 'NORMAL' }] });
+    const card = (...children: FigmaNode[]) => page([box('1:2', 0, { ...rect(0, 0, 380, 250), children })]);
+    const html = (withIcon: boolean) => `<div data-figma-id="1:2" style="position:relative;width:380px;height:250px">
+      ${withIcon ? '<i style="position:absolute;left:300px;top:180px;width:24px;height:24px;background:#000"></i>' : ''}</div>`;
+    const image = await draw(html(true));
+    const mapping = { '1:2': '[data-figma-id="1:2"]' };
+    for (const design of [card(icon), card(photo(0), icon)]) {
+      assert.deepEqual(paths(await run(design, html(false), mapping, {}, { image }), 'fail'), ['1:2 pixels']);
+      const same = await run(design, html(true), {}, {}, { image });
+      assert.deepEqual([paths(same, 'fail'), same.unmapped], [[], []]);
+    }
+    const covered = await run(card(photo(280), { ...icon, ...rect(300, 10, 24, 24), children: [{ ...vector, ...rect(300, 10, 24, 24) }] }), html(false), mapping, {}, { image });
+    assert.deepEqual(covered.unmapped.map(({ id }) => id), ['1:3']);
+  });
+
   it('이미지와 그라데이션은 비교하지 않고 참고로 남기되, 상자와 그 위의 글자는 비교한다', async () => {
     const gradient = { type: 'GRADIENT_LINEAR', blendMode: 'NORMAL' };
     const photo: FigmaNode = box('1:4', 60, { fills: [{ type: 'IMAGE', blendMode: 'NORMAL' }] });

@@ -148,7 +148,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
     }
     const matches = await measureNodes(page, cdp, nodes, mapping);
     const rendered = await page.screenshot({ fullPage: true, animations: 'disabled' });
-    const { regions, excluded } = pixelRegions(document, matches);
+    const { regions, excluded, hidden } = pixelRegions(document, matches, mapping);
     let results = new Map<string, PixelResult | string>(regions.map(({ id }) => [id, '시안 그림이 없음. pull을 다시 실행해야 함']));
     if (image && regions.length > 0) {
       const masks = nodes.filter(({ type }) => type === 'TEXT').flatMap((node) => designRect(node, document) ?? []);
@@ -156,13 +156,11 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
       const compared = await comparePixels(browser, { design: image, rendered }, size, regions, masks);
       results = compared ?? new Map(regions.map(({ id }) => [id, '시안 그림의 크기가 시안과 다름']));
     }
-    const pixels = new Map<string, Finding>([
-      ...excluded.map((id): [string, Finding] => [id, { path: 'pixels', status: 'note', reason: '이미지나 그라데이션은 비교하지 않음' }]),
-      ...[...results].map(([id, result]): [string, Finding] => [id, pixelFinding(result)]),
-    ]);
+    const pixels = layerPixels(regions, results, excluded);
     const { layers, ...result } = compareTree(document, mapping, fonts, matches, pixels);
     return {
       ...result,
+      unmapped: [...result.unmapped, ...hidden.map(({ id, name }) => ({ id, name }))],
       layers: layers.map((layer) => ({ ...layer, isAutoLinked: layer.id in autoLinks })),
       images: { rendered, design: image },
     };
@@ -242,16 +240,85 @@ function designRect({ absoluteBoundingBox: box }: FigmaNode, root: FigmaNode): R
  * 아이콘을 그림으로 비교할 자리와, 이미지나 그라데이션이 들어 있어 비교하지 않을 레이어를 고른다.
  * 아이콘은 안쪽 도형 대신 그것을 담은 요소만 연결하는 일이 많으므로,
  * 연결되지 않은 도형은 글자가 없는 가장 가까운 상자에서 비교한다.
+ * 큰 상자에서는 작은 아이콘이 통째로 없어도 다른 비율이 작으므로, 도형이 있는 자리를 따로 한 번 더 비교한다.
+ * 상자에 이미지나 그라데이션이 있으면 도형 자리만 비교하고, 그 위에 겹친 도형은 hidden으로 돌려준다.
  */
-function pixelRegions(root: FigmaNode, matches: Map<string, Match>): { regions: Region[]; excluded: string[] } {
+function pixelRegions(
+  root: FigmaNode,
+  matches: Map<string, Match>,
+  mapping: Mapping,
+): { regions: (Region & { layer: string })[]; excluded: string[]; hidden: FigmaNode[] } {
   const isMatched = ({ id }: FigmaNode) => matches.get(id)?.elements.length === 1;
   const drawings = drawnNodes(root).filter((node) => isMatched(node) && !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches)));
+  const isSkipped = ({ id }: FigmaNode) => typeof entryOf(mapping, id).skip === 'string';
+  const hidden: FigmaNode[] = [];
   const regions = drawings.flatMap((node) => {
     const [element] = matches.get(node.id)?.elements ?? [];
     const design = designRect(node, root);
-    return element && design && !drawnNodes(node).some(isPicture) ? [{ id: node.id, design, rendered: element.box }] : [];
+    if (!element || !design || isSkipped(node)) return [];
+    const pictures = drawnNodes(node).filter(isPicture);
+    const areas = pictures.length === 0 ? [design] : [];
+    const icons = unmatchedIcons(node, (child) => isMatched(child) || isSkipped(child));
+    for (const { owner, shapes } of icons) {
+      const area = unionOf(shapes.flatMap((shape) => paintedRect(shape, root) ?? []));
+      if (!area) continue;
+      if (!pictures.some((picture) => overlaps(area, designRect(picture, root)))) areas.push(area);
+      else if (!entryOf(mapping, node.id).skip) hidden.push(owner);
+    }
+    return areas.map((area, i) => ({
+      id: `${node.id}/${i}`,
+      layer: node.id,
+      design: area,
+      rendered: { ...area, x: element.box.x + area.x - design.x, y: element.box.y + area.y - design.y },
+    }));
   });
-  return { regions, excluded: drawings.filter((node) => drawnNodes(node).some(isPicture)).map(({ id }) => id) };
+  return { regions, excluded: drawings.filter((node) => drawnNodes(node).some(isPicture)).map(({ id }) => id), hidden };
+}
+
+/** 연결되지 않은 도형을 아이콘별로 묶는다. 같은 부모에 든 도형이 아이콘 하나다. */
+// shortcut: 묶음 없이 상자에 바로 놓인 도형이 여럿이면 한 자리로 합친다. 서로 멀리 둔 시안이 있으면 도형마다 나눈다.
+function unmatchedIcons(node: FigmaNode, isHandled: (child: FigmaNode) => boolean): { owner: FigmaNode; shapes: FigmaNode[] }[] {
+  const children = (node.children ?? []).filter((child) => isDrawn(child) && !isHandled(child));
+  const shapes = children.filter((child) => isGraphic(child) && !isPicture(child));
+  const inner = children.filter((child) => !isGraphic(child)).flatMap((child) => unmatchedIcons(child, isHandled));
+  return shapes.length > 0 ? [{ owner: node, shapes }, ...inner] : inner;
+}
+
+/** 시안 상자에 빠져 있는 선까지 넓힌 자리. 가로선은 상자의 높이가 0이다. */
+function paintedRect(node: FigmaNode, root: FigmaNode): Rect | undefined {
+  const rect = designRect(node, root);
+  const line = node.strokes?.length ? Math.ceil(node.strokeWeight ?? 0) : 0;
+  return rect && { x: rect.x - line, y: rect.y - line, width: rect.width + line * 2, height: rect.height + line * 2 };
+}
+
+function unionOf(rects: Rect[]): Rect | undefined {
+  if (rects.length === 0) return undefined;
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+function overlaps(a: Rect, b: Rect | undefined): boolean {
+  return b !== undefined && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** 레이어의 자리들을 비교한 결과 중 가장 나쁜 것을 고른다. */
+function layerPixels(
+  regions: { id: string; layer: string }[],
+  results: Map<string, PixelResult | string>,
+  excluded: string[],
+): Map<string, Finding> {
+  const rank = { pass: 0, note: 1, unchecked: 2, fail: 3 };
+  const pixels = new Map<string, Finding>();
+  const add = (id: string, finding: Finding) => {
+    const current = pixels.get(id);
+    if (!current || rank[finding.status] > rank[current.status]) pixels.set(id, finding);
+  };
+  for (const { id, layer } of regions) add(layer, pixelFinding(results.get(id)!));
+  for (const id of excluded) add(id, { path: 'pixels', status: 'note', reason: '이미지나 그라데이션은 비교하지 않음' });
+  return pixels;
 }
 
 // 이보다 적게 다르면 그리는 방식의 차이로 본다.
