@@ -6,13 +6,7 @@
 
 Claude Code, Codex, Cursor처럼 명령을 실행할 수 있는 AI가 있다면 설치를 맡길 수 있습니다. 화면을 만드는 프로젝트 폴더에서 이렇게 요청합니다. Node.js 22.18 이상이 필요합니다.
 
-> @wook10-dev/pxlint를 이 프로젝트의 패키지 매니저로 개발 의존성에 설치하고 Chromium도 설치해 줘. `claude mcp add pxlint -- node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`로 MCP 서버를 등록하고, `.gitignore`에 `.env`와 `pxlint/`를 추가해 줘. `.env`는 열지 마.
-
-Claude Code가 아니라면 등록 명령 대신 이렇게 요청합니다.
-
 > @wook10-dev/pxlint를 이 프로젝트의 패키지 매니저로 개발 의존성에 설치하고 Chromium도 설치해 줘. `node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`를 이 도구의 방식에 맞게 stdio MCP 서버로 등록하고, `.gitignore`에 `.env`와 `pxlint/`를 추가해 줘. `.env`는 열지 마.
-
-MCP 서버는 실행된 폴더의 `.env`를 읽고 그 폴더의 `pxlint/`에 시안을 저장합니다. 토큰이 없다고 나오면 프로젝트 폴더에서 실행되도록 등록됐는지 확인하세요. MCP를 지원하지 않는 AI라면 [명령어](#사용법)를 직접 실행하게 하면 됩니다.
 
 토큰만 직접 넣습니다. 피그마에서 `file_content:read` 권한이 있는 토큰을 만들어, 프로젝트 폴더의 `.env`에 한 줄을 적습니다. **토큰은 AI와의 대화에 붙여넣지 마세요.**
 
@@ -224,9 +218,18 @@ claude mcp add pxlint -- node node_modules/@wook10-dev/pxlint/dist/cli.js mcp
 
 다른 도구에서는 `node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`를 stdio 방식의 MCP 서버로 등록합니다.
 
-프로젝트 폴더의 `.env`에 [피그마 토큰](#1-시안-저장)을 적어 두면 AI가 시안을 받는 것부터 비교까지 합니다. 토큰은 AI와의 대화에 붙여넣지 마세요. 개발 서버를 켜고 이렇게 요청합니다.
+ChatGPT는 데스크톱 앱이나 Codex에서 씁니다. 둘이 함께 쓰는 설정 파일 `~/.codex/config.toml`에 아래를 적고 다시 시작합니다. `cwd`에는 화면을 만드는 프로젝트 폴더의 전체 경로를 적습니다. 웹(chatgpt.com)은 원격 MCP 서버만 쓰므로 연결할 수 없습니다.
 
-> pxlint로 http://localhost:3000 을 <피그마 링크> 시안과 비교하고, 통과할 때까지 고쳐줘
+```toml
+[mcp_servers.pxlint]
+command = "node"
+args = ["node_modules/@wook10-dev/pxlint/dist/cli.js", "mcp"]
+cwd = "/프로젝트/전체/경로"
+```
+
+윈도우 경로는 `"C:/Users/me/app"`처럼 `/`로 적습니다.
+
+`.env`에 [피그마 토큰](#1-시안-저장)을 적고 [위의 요청 문장](#ai로-설치하기)으로 검사를 시키면 AI가 시안을 받는 것부터 비교까지 합니다. MCP 서버는 실행된 폴더의 `.env`를 읽고 그 폴더의 `pxlint/`에 시안을 저장하므로, 토큰이 없다고 나오면 프로젝트 폴더에서 실행되도록 등록됐는지 확인하세요.
 
 시안은 처음 한 번 저장하고, 피그마에서 시안이 바뀌면 다시 받아 달라고 하세요.
 
