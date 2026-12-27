@@ -396,6 +396,16 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(design, html(44, '#fff')), 'fail'), ['1:3 typography.color', '1:4 box.height']);
   });
 
+  it('그라데이션 글자를 글자 모양으로 자른 배경으로 만들면 참고로만 남긴다', async () => {
+    const gradient = { type: 'GRADIENT_LINEAR', blendMode: 'NORMAL' };
+    const design = page([{ ...text('1:2', 10, 10), fills: [gradient] }]);
+    const html = (clip: string) => `<p data-figma-id="1:2" style="position:absolute;top:10px;left:10px;color:transparent;
+      background:linear-gradient(red,#04c);background-clip:${clip}">Save</p>`;
+    const clipped = await run(design, html('text'));
+    assert.deepEqual([paths(clipped, 'unchecked'), paths(clipped, 'note')], [[], ['1:2 typography.color']]);
+    assert.deepEqual(paths(await run(design, html('border-box')), 'unchecked'), ['1:2 fill.background']);
+  });
+
   it('한 줄 글자는 행간이 달라도 놓인 위치로 비교하고, 여러 줄이면 행간을 비교한다', async () => {
     const html = (top: number, body = 'Save') =>
       `<p data-figma-id="1:2" style="position:absolute;top:${top}px;line-height:30px">${body}</p>`;
@@ -719,6 +729,14 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual([missing.unmapped, paths(missing, 'note')], [[], ['1:3 layer']]);
   });
 
+  it('이유만 적어 건너뛴 상자는 직접 연결한 안쪽 레이어도 비교하지 않는다', async () => {
+    const design = page([box('1:3', 100, { children: [text('1:4', 0, 100)] })]);
+    const html = '<div data-figma-id="1:3"><p data-figma-id="1:4" style="color:#f00">Save</p></div>';
+    const result = await run(design, html, { '1:3': { skip: '나중에' } });
+    assert.deepEqual([paths(result, 'fail'), paths(result, 'note'), result.unmapped], [[], ['1:3 layer'], []]);
+    assert.ok(!result.layers.some(({ id }) => id === '1:4'));
+  });
+
   it('시안 JSON 옆에 저장된 그림을 읽는다', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'pxlint-'));
     t.after(() => rm(dir, { recursive: true }));
@@ -729,6 +747,16 @@ describe('check', { concurrency: 4 }, () => {
     await writeFile(join(dir, 'design.png'), await draw(html('#2a7')));
     assert.deepEqual(paths(await checkFiles({ url: urlOf(html('#2a7')), snapshot }), 'fail'), []);
     assert.deepEqual(paths(await checkFiles({ url: urlOf(html('#c33')), snapshot }), 'fail'), ['1:2 pixels']);
+  });
+
+  it('매핑 파일에 모르는 이름이 있으면 멈춘다', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'pxlint-'));
+    t.after(() => rm(dir, { recursive: true }));
+    const snapshot = join(dir, 'design.json');
+    const map = join(dir, 'map.json');
+    await writeFile(snapshot, JSON.stringify({ document: page([]) }));
+    await writeFile(map, JSON.stringify({ '1:2': { selecter: 'p' } }));
+    await assert.rejects(checkFiles({ url: urlOf(''), snapshot, map }), /형식이 맞지 않습니다[^]*selecter[^]*1:2/);
   });
 
   it('위치를 잴 기준이 없거나 매핑이 시안과 맞지 않으면 멈춘다', async () => {

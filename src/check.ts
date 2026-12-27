@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, type CDPSession, type Page } from 'playwright';
 
 import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status } from './compare.ts';
-import type { CheckInput } from './config.ts';
+import { loadMapping, type CheckInput } from './config.ts';
 import { hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLineHeight, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
@@ -99,7 +99,7 @@ export async function checkFiles({ snapshot, map, ...options }: CheckInput): Pro
   const absent = [snapshot, map].find((path) => path !== undefined && !existsSync(path));
   if (absent) throw new Error(`파일이 없습니다: ${absent}`);
   const { document } = JSON.parse(await readFile(snapshot, 'utf8')) as Snapshot;
-  const mapping = map ? (JSON.parse(await readFile(map, 'utf8')) as Mapping) : {};
+  const mapping = map ? await loadMapping(map) : {};
   const size = options.viewport ?? document.absoluteBoundingBox;
   if (!size) throw new Error('시안 크기를 알 수 없습니다. 브라우저 크기(viewport)를 정해 주세요');
   const viewport = { width: Math.round(size.width), height: Math.round(size.height) };
@@ -255,11 +255,12 @@ function pixelRegions(
   const isMatched = ({ id }: FigmaNode) => matches.get(id)?.elements.length === 1;
   const drawings = drawnNodes(root).filter((node) => isMatched(node) && !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches)));
   const isSkipped = ({ id }: FigmaNode) => typeof entryOf(mapping, id).skip === 'string';
+  const skippedIds = new Set(drawnNodes(root).filter(isSkipped).flatMap(drawnNodes).map(({ id }) => id));
   const hidden: FigmaNode[] = [];
   const regions = drawings.flatMap((node) => {
     const [element] = matches.get(node.id)?.elements ?? [];
     const design = designRect(node, root);
-    if (!element || !design || isSkipped(node)) return [];
+    if (!element || !design || skippedIds.has(node.id)) return [];
     const pictures = drawnNodes(node).filter(isPicture);
     const areas = pictures.length === 0 ? [design] : [];
     const icons = unmatchedIcons(node, (child) => isMatched(child) || isSkipped(child));
@@ -380,7 +381,7 @@ function compareTree(
 
     if (typeof skip === 'string') {
       result.layers.push({ ...layer, findings: [{ path: 'layer', status: 'note', reason: skip }] });
-      coversChildren = 'all';
+      return undefined;
     } else if (match) {
       const { element, rendered, isInvisible, isCentered, hidesWidth } = match;
       const contents = match.isTransparent && ancestor ? visibleInside(node, layers, mapping) : [];
@@ -765,7 +766,9 @@ function toRenderedSpec(
   const wanted = design.fill?.background;
   const showsBackdrop = !background && !hasBackgroundImage && wanted && backdrop && isSameColor(wanted, backdrop);
   spec.fill = { background: showsBackdrop ? backdrop : background };
-  if (hasBackgroundImage) unsupported['fill.background'] = '배경 이미지나 그라데이션';
+  // 시안의 그라데이션 글자를 글자 모양으로 자른 배경으로 칠했으면 상자의 배경이 아니다.
+  const paintsText = element.isClippedToText && isPicture(node);
+  if (hasBackgroundImage && !paintsText) unsupported['fill.background'] = '배경 이미지나 그라데이션';
   readLines(design, element, spec, unsupported);
   if (design.fill && !design.border && isFilledByBorder(element)) {
     spec.fill = { background: Object.values(element.border)[0]?.color };
