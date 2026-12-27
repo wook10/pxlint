@@ -21,11 +21,11 @@ const INSTRUCTIONS = `피그마 시안과 브라우저에 그려진 화면의 �
 2. 글자, 크기, 자리가 맞는 요소는 check가 스스로 찾아 연결하므로 먼저 연결하지 않아도 된다.
 3. check로 비교하고 fixes를 앞에서부터 고친 뒤 다시 check한다. 글꼴이나 글자 값을 고치면 뒤의 크기와 위치도 맞을 수 있다. autoLinked가 있는 항목은 셀렉터의 요소가 그 레이어가 맞는지 코드에서 확인하고, 다른 요소면 값을 고치지 말고 맞는 요소에 data-figma-id="<레이어 ID>"를 넣는다.
 4. ${CONFIG_PATH}이 있으면 배열의 항목마다 그대로 check에 넣어 모두 확인한다. PC를 고치다 모바일이 틀어질 수 있다.
-5. status가 pass면 끝난 것이다. review면 unmapped와 unchecked를 하나씩 처리한다. unmapped는 화면 요소에 data-figma-id를 넣어 연결하고, 연결이 잘못됐으면 고치고, 비교할 수 없는 것은 사용자에게 알린다. review를 통과했다고 말하지 않는다.
+5. status가 pass면 끝난 것이다. review면 unmapped, unchecked, extras를 하나씩 처리한다. extras는 화면에만 있는 요소이므로 지우거나 숨기기 전에 사용자에게 묻고, 시안의 레이어가 맞으면 data-figma-id를 넣는다. 사용자가 일부러 넣은 요소라고 하면 매핑 파일의 extras에 셀렉터와 이유를 적는다. unmapped는 화면 요소에 data-figma-id를 넣어 연결하고, 연결이 잘못됐으면 고치고, 비교할 수 없는 것은 사용자에게 알린다. review를 통과했다고 말하지 않는다.
 notes는 이유가 있어 비교하지 않은 값이다. 이미지와 그라데이션은 비교하지 않으므로 직접 확인해야 한다고 알린다.
 hover나 focus를 넣어 검사했으면 :hover, :focus-visible 스타일을 고친다. border로 표시된 값은 outline으로 그린 선일 수 있다.
 css가 "그림"이면 아이콘이 시안 그림과 다르다는 뜻이다. SVG의 모양과 색을 확인한다.
-실패를 없애려고 연결을 빼거나 skip, fonts를 쓰지 않는다. 시안과 일부러 다르게 만든 값이면 사용자에게 먼저 묻는다.`;
+실패를 없애려고 연결을 빼거나 skip, extras, fonts를 쓰지 않는다. 시안과 일부러 다르게 만든 값이면 사용자에게 먼저 묻는다.`;
 
 const figmaUrl = z.url().describe('비교할 프레임을 선택하고 복사한 피그마 링크. node-id가 있어야 한다');
 
@@ -123,7 +123,7 @@ ${readScript(nodeId)}`);
 export type Summary = ReturnType<typeof summarize>;
 
 function summarize(result: CheckResult) {
-  const { counts, layers, unmapped } = result;
+  const { counts, layers, unmapped, extras, skippedExtras } = result;
   const list = (wanted: Status) =>
     findingsWith(layers, wanted).map(({ id, name, selector, isAutoLinked, path, reason }) => ({
       layer: `${name} (${id})`,
@@ -140,6 +140,8 @@ function summarize(result: CheckResult) {
     unchecked: list('unchecked'),
     notes: list('note'),
     unmapped: unmapped.map(({ id, name }) => `${name} (${id})`),
+    extras,
+    skippedExtras,
   };
 }
 
