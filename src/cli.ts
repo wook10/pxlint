@@ -65,9 +65,13 @@ if (values.help) {
     hover: values.hover,
     focus: values.focus,
   };
-  const result = await checkFiles(screen);
+  const details = detailsOf(screen);
+  const result = await checkFiles(screen).catch(async (error: unknown) => {
+    await saveReport([{ url: target, details, outcome: reasonOf(error) }]);
+    throw error;
+  });
   console.log(renderReport(result));
-  await saveReport([{ url: target, details: detailsOf(screen), outcome: result }]);
+  await saveReport([{ url: target, details, outcome: result }]);
   if (result.counts.fail > 0) process.exitCode = 1;
 } else if (command === 'check' && !target && Object.keys(values).every((name) => name === 'report')) {
   if (existsSync(CONFIG_PATH)) await checkAll();
@@ -90,7 +94,7 @@ async function checkAll() {
       screens.push({ url, details, outcome });
     } catch (error) {
       // 한 화면을 열지 못해도 나머지 화면의 결과는 보여준다.
-      const outcome = stripVTControlCharacters(error instanceof Error ? error.message : String(error)).trim();
+      const outcome = reasonOf(error);
       console.log(`실패: 검사하지 못함. ${outcome}`);
       screens.push({ url, details, outcome });
     }
@@ -99,6 +103,10 @@ async function checkAll() {
   await saveReport(screens);
   console.log(`전체 화면 ${screens.length}개: ${countVerdicts(screens)}`);
   if (screens.some((screen) => verdictOfScreen(screen) === 'fail')) process.exitCode = 1;
+}
+
+function reasonOf(error: unknown): string {
+  return stripVTControlCharacters(error instanceof Error ? error.message : String(error)).trim();
 }
 
 function detailsOf({ snapshot, viewport, hover, focus }: CheckInput): string {
