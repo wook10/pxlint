@@ -578,7 +578,8 @@ function excludePictures(node: FigmaNode, design: StyleSpec) {
   design.excluded = {};
   for (const path of ['radius', 'fill', 'fill.background', 'border', 'typography.color']) {
     const reason = unsupported[path];
-    if (reason === undefined) continue;
+    // 원이 아닌 타원의 모서리는 비교하지 못하므로 직접 보도록 미검사로 둔다.
+    if (reason === undefined || (path === 'radius' && node.type === 'ELLIPSE')) continue;
     design.excluded[path] = `이미지나 그라데이션은 비교하지 않음(${reason})`;
     delete unsupported[path];
   }

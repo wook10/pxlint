@@ -177,6 +177,16 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(page([design]), html('')), 'fail'), ['1:8 shadow.1.inset']);
   });
 
+  it('원에 채운 이미지는 모서리를 비교하고, 원이 아닌 타원은 미검사로 남긴다', async () => {
+    const ellipse = (width: number) =>
+      page([{ ...box('1:2', 0, { type: 'ELLIPSE', fills: [{ type: 'IMAGE', blendMode: 'NORMAL' }] }), ...rect(0, 0, width, 80) }]);
+    const html = (width: number, radius: string) =>
+      `<div data-figma-id="1:2" style="width:${width}px;height:80px;background:linear-gradient(red,blue);border-radius:${radius}"></div>`;
+    for (const radius of ['50%', '999px']) assert.deepEqual(paths(await run(ellipse(80), html(80, radius)), 'fail'), []);
+    assert.equal(paths(await run(ellipse(80), html(80, '0')), 'fail').filter((path) => path.startsWith('1:2 radius')).length, 4);
+    assert.ok(paths(await run(ellipse(120), html(120, '0')), 'unchecked').includes('1:2 radius'));
+  });
+
   it('비교할 수 없는 화면 값은 미검사로 남긴다', async () => {
     const design = box('1:9', 0, { fills: [solid(0, 0, 0)], strokes: [solid(0, 0, 0)], strokeWeight: 1 });
     const result = await run(

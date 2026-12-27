@@ -135,6 +135,12 @@ export function toStyleSpec(node: FigmaNode, frame: FigmaNode): StyleSpec {
   } else if (!CONTAINER_TYPES.has(node.type) || node.isMask) {
     const reason = `${node.isMask ? '마스크' : `CSS 상자가 아닌 도형(${node.type})`}${describeShape(node)}`;
     for (const path of ['radius', 'fill', 'border']) unsupported[path] = reason;
+    // 원에 채운 사진이나 그라데이션은 CSS 상자의 둥근 모서리로 만들므로 모서리를 비교할 수 있다.
+    if (isCircle(node) && isPicture(node)) {
+      const radius = node.absoluteBoundingBox!.width / 2;
+      spec.radius = { topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius };
+      delete unsupported.radius;
+    }
   }
 
   if (isCssBox && node.layoutSizingHorizontal === 'HUG' && containsHugText(node)) spec.hugsText = true;
@@ -159,6 +165,10 @@ export function isVisible({ fills, strokes, effects = [] }: FigmaNode): boolean 
 /** 이미지나 그라데이션이 칠해진 레이어인지 */
 export function isPicture({ fills, strokes }: FigmaNode): boolean {
   return [...visiblePaints(fills), ...visiblePaints(strokes)].some(({ color }) => !color);
+}
+
+function isCircle({ type, isMask, absoluteBoundingBox: box }: FigmaNode): boolean {
+  return type === 'ELLIPSE' && !isMask && !!box && Math.abs(box.width - box.height) < 0.01;
 }
 
 /** 시안의 글자가 한 줄인지 */
