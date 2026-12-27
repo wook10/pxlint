@@ -220,7 +220,10 @@ export function textRounding(node: FigmaNode): number {
     const lineHeight = node.style?.lineHeightPx;
     const height = node.absoluteBoundingBox?.height;
     if (!lineHeight || !height) return 0;
-    return Math.abs(height - Math.max(1, Math.round(height / lineHeight)) * lineHeight);
+    const lines = Math.max(1, Math.round(height / lineHeight));
+    // 화면의 normal은 줄마다 정수 px로 반올림해서 줄 수만큼 차이가 쌓인다.
+    if (lines > 1 && isIntrinsicLineHeight(node)) return lines;
+    return Math.abs(height - lines * lineHeight);
   }
   const inFlow = (node.children ?? []).filter((child) => child.layoutPositioning !== 'ABSOLUTE').map(textRounding);
   if (node.layoutMode === 'VERTICAL') return inFlow.reduce((sum, value) => sum + value, 0);
