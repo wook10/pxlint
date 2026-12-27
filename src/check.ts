@@ -7,7 +7,7 @@ import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status
 import type { CheckInput } from './config.ts';
 import { hasLineHeight, isDrawn, isGraphic, isHugText, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
-import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont } from './measure.ts';
+import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
 import { comparePixels, type PixelResult, type Region } from './pixels.ts';
 import { imagePathOf, type Snapshot } from './snapshot.ts';
 import type { BorderSide, StyleSpec } from './spec.ts';
@@ -136,6 +136,9 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
     const mapping = { ...written };
     for (const [id, selector] of Object.entries(autoLinks)) mapping[id] = { ...entryOf(written, id), selector };
     const cdp = await page.context().newCDPSession(page);
+    const webFonts: WebFont[] = [];
+    // CSS.enable이 이미 불러온 글꼴도 알려주므로 그전에 듣기 시작한다.
+    cdp.on('CSS.fontsUpdated', ({ font }) => font && webFonts.push(font));
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
     await cdp.send('DOM.getDocument');
@@ -146,7 +149,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
       });
       await settle(page);
     }
-    const matches = await measureNodes(page, cdp, nodes, mapping);
+    const matches = await measureNodes(page, cdp, nodes, mapping, webFonts);
     const rendered = await page.screenshot({ fullPage: true, animations: 'disabled' });
     const { regions, excluded } = pixelRegions(document, matches);
     let results = new Map<string, PixelResult | string>(regions.map(({ id }) => [id, '시안 그림이 없음. pull을 다시 실행해야 함']));
@@ -214,13 +217,14 @@ async function measureNodes(
   cdp: CDPSession,
   nodes: FigmaNode[],
   mapping: Mapping,
+  webFonts: WebFont[],
 ): Promise<Map<string, Match>> {
   const matches = new Map<string, Match>();
   await markTexts(page, nodes.filter(({ type }) => type === 'TEXT').map(({ id }) => selectorOf(mapping, id)));
   for (const { id, type } of nodes) {
     const selector = selectorOf(mapping, id);
     const elements = await measure(page, selector);
-    const fonts = type === 'TEXT' && elements.length === 1 ? await usedFonts(page, cdp, selector) : [];
+    const fonts = type === 'TEXT' && elements.length === 1 ? await usedFonts(page, cdp, selector, webFonts) : [];
     matches.set(id, { elements, fonts });
   }
   return matches;
@@ -779,16 +783,17 @@ function matchPill(design: StyleSpec, rendered: NonNullable<StyleSpec['radius']>
 function renderedFont(designFamily: string | undefined, declared: string, fonts: UsedFont[]): string {
   const [first = ''] = declared.split(',');
   const wanted = fontKey(designFamily ?? '');
-  // 웹폰트 파일 안의 이름은 @font-face에서 정한 이름과 다를 수 있다.
-  const isWanted = ({ familyName, isCustomFont }: UsedFont) =>
-    fontKey(familyName) === wanted || (isCustomFont && fontKey(first) === wanted);
+  // 굵기는 따로 비교하므로 화면 쪽 이름에서만 뗀다. 시안에서도 떼면 Arial Black이 Arial과 같아진다.
+  const isSame = (name: string) => [fontKey(name), fontKey(name).replace(WEIGHT_SUFFIX, '')].includes(wanted);
+  const isWanted = ({ familyName, cssFamilies }: UsedFont) => [familyName, ...cssFamilies].some(isSame);
   if (designFamily && fonts.length > 0 && fonts.every(isWanted)) return designFamily;
   return [...new Set(fonts.map(({ familyName }) => familyName))].join(', ') || first;
 }
 
+const WEIGHT_SUFFIX = /(variable|vf|thin|extralight|light|regular|medium|semibold|extrabold|bold|black)+$/;
+
 function fontKey(name: string): string {
-  const key = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  return key.replace(/(variable|vf|thin|extralight|light|regular|medium|semibold|extrabold|bold|black)+$/, '');
+  return name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/(variable|vf)+$/, '');
 }
 
 /**

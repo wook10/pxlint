@@ -49,6 +49,14 @@ export interface Measured {
 export interface UsedFont {
   familyName: string;
   isCustomFont: boolean;
+  /** 이 웹폰트를 @font-face에서 부른 이름들 */
+  cssFamilies: string[];
+}
+
+/** 불러온 웹폰트. 파일 안의 이름(platformFontFamily)은 CSS에서 정한 이름(fontFamily)과 다를 수 있다. */
+export interface WebFont {
+  fontFamily: string;
+  platformFontFamily: string;
 }
 
 /** 페이지가 다 그려지고 움직임이 끝날 때까지 기다린다. */
@@ -96,10 +104,23 @@ export function measure(page: Page, selector: string): Promise<Measured[]> {
 }
 
 /** 요소의 글자를 그리는 데 실제로 쓰인 글꼴. CSS에 적힌 이름이 아니라 대체 글꼴까지 드러난다. */
-export async function usedFonts(page: Page, cdp: CDPSession, selector: string): Promise<UsedFont[]> {
+export async function usedFonts(page: Page, cdp: CDPSession, selector: string, webFonts: WebFont[] = []): Promise<UsedFont[]> {
   const nodeId = await nodeIdOf(cdp, page.locator(selector));
   const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
-  return fonts;
+  const scripted = await page.locator(selector).evaluate(loadedFirstFamily);
+  return fonts.map(({ familyName, isCustomFont }) => {
+    const cssFamilies = webFonts.filter((font) => font.platformFontFamily === familyName).map((font) => font.fontFamily);
+    // FontFace로 불러온 글꼴은 CSS.fontsUpdated가 알려주지 않아, 첫 이름의 글꼴을 불러왔으면 그것으로 본다.
+    if (isCustomFont && cssFamilies.length === 0 && scripted) cssFamilies.push(scripted);
+    return { familyName, isCustomFont, cssFamilies };
+  });
+}
+
+// 브라우저 안에서 실행된다.
+function loadedFirstFamily(element: Element): string | undefined {
+  const unquote = (name: string) => name.replace(/["']/g, '').trim();
+  const first = unquote(getComputedStyle(element).fontFamily.split(',')[0]!);
+  return [...document.fonts].some(({ family, status }) => status === 'loaded' && unquote(family) === first) ? first : undefined;
 }
 
 /**
