@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { compareSpecs } from './compare.ts';
-import { parseFigmaUrl, toStyleSpec, type FigmaNode } from './figma.ts';
+import { parseFigmaUrl, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 
 const solid = (r: number, g: number, b: number, extra = {}) => ({
   type: 'SOLID',
@@ -175,5 +175,17 @@ describe('toStyleSpec', () => {
     assert.equal(compareSpecs(design, rendered).status, 'pass');
     rendered.typography!.letterSpacing = 0;
     assert.equal(compareSpecs(design, rendered).status, 'fail');
+  });
+});
+
+describe('textRounding', () => {
+  it('자동 행간인 여러 줄 글자는 줄마다 1px까지 허용한다', () => {
+    const style = { lineHeightPx: 18.4, lineHeightUnit: 'INTRINSIC_%' as const, textAutoResize: 'HEIGHT' };
+    const rounding = (height: number, changes = {}) =>
+      textRounding({ ...title, style: { ...style, ...changes }, absoluteBoundingBox: { x: 0, y: 0, width: 100, height } });
+    assert.equal(rounding(37), 2);
+    assert.equal(rounding(74), 4);
+    assert.ok(rounding(18) < 0.5);
+    assert.ok(rounding(37, { lineHeightUnit: 'PIXELS' }) < 0.5);
   });
 });
