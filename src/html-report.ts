@@ -2,7 +2,7 @@ import { verdictOf, type CheckResult, type LayerResult, type Verdict } from './c
 import type { Finding, Status } from './compare.ts';
 import type { Rect } from './measure.ts';
 import { pngSize } from './pixels.ts';
-import { countAutoLinked, format, VERDICTS } from './report.ts';
+import { countAutoLinked, format, STILL_CHANGING, VERDICTS } from './report.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export interface Screen {
@@ -76,6 +76,7 @@ function renderScreen(screen: Screen, index: number): string {
 
   return `<section id="s${index}" style="${variables.join(';')}">${heading}
   <p>통과 ${counts.pass} · 실패 ${counts.fail} · 미검사 ${counts.unchecked} · 참고 ${counts.note} · 자동 연결 ${countAutoLinked(outcome)} · 연결 안 된 레이어 ${unmapped.length} (빈 묶음 ${unmappedOther})</p>
+  ${outcome.isStillChanging ? `<p>주의: ${STILL_CHANGING}</p>` : ''}
   <div class="pictures">${picture('design', '시안')}${picture('rendered', '화면')}</div>
   ${images.design ? '' : '<p><small>저장된 시안 그림이 없어 화면만 보여줍니다.</small></p>'}
   ${failures.map((layer, i) => renderFailure(layer, `s${index}-${i}`, i + 1, images)).join('\n')}

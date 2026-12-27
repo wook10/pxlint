@@ -759,6 +759,14 @@ describe('check', { concurrency: 4 }, () => {
     await assert.rejects(checkFiles({ url: urlOf(''), snapshot, map }), /형식이 맞지 않습니다[^]*selecter[^]*1:2/);
   });
 
+  it('화면이 계속 바뀌는 중에 쟀으면 결과에 표시한다', async () => {
+    const ticking = '<script>setInterval(() => document.documentElement.toggleAttribute("data-tick"), 100)</script>';
+    const result = await run(page([]), ticking);
+    assert.equal(result.isStillChanging, true);
+    assert.match(renderReport(result), /계속 바뀌어/);
+    assert.equal((await run(page([]), '')).isStillChanging, false);
+  });
+
   it('위치를 잴 기준이 없거나 매핑이 시안과 맞지 않으면 멈춘다', async () => {
     await assert.rejects(run({ ...page([]), id: '9:9' }, ''), /시안 전체\(Page, 9:9\).*0개 연결됨/);
     await assert.rejects(run(page([]), '', { '7:7': 'p' }), /연결되어 있습니다: 7:7/);

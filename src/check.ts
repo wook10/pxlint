@@ -40,6 +40,8 @@ export interface CheckResult {
   unmapped: { id: string; name: string }[];
   /** 연결되지 않은 빈 묶음의 수 */
   unmappedOther: number;
+  /** 화면이 제한 시간까지 계속 바뀌어 바뀌는 중에 쟀는지 */
+  isStillChanging: boolean;
   /** 화면을 찍은 PNG와 저장된 시안 PNG */
   images: { rendered: Buffer; design: Buffer | undefined };
 }
@@ -131,7 +133,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
       throw new Error(`화면을 열 수 없습니다. 서버가 켜져 있고 주소가 맞는지 확인하세요: ${url}\n${reason}`, { cause: error });
     });
     if (response && !response.ok()) throw new Error(`화면을 열 수 없습니다(${response.status()}): ${url}`);
-    await settle(page);
+    let isStillChanging = !(await settle(page));
     const autoLinks = await findLinks(page, document, written, viewport.width);
     const mapping = { ...written };
     for (const [id, selector] of Object.entries(autoLinks)) mapping[id] = { ...entryOf(written, id), selector };
@@ -147,7 +149,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
         hover: hover && (await stateSelector(page, mapping, hover)),
         focus: focus && (await stateSelector(page, mapping, focus)),
       });
-      await settle(page);
+      isStillChanging = !(await settle(page)) || isStillChanging;
     }
     const matches = await measureNodes(page, cdp, nodes, mapping, webFonts);
     const rendered = await page.screenshot({ fullPage: true, animations: 'disabled' });
@@ -165,6 +167,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
       ...result,
       unmapped: [...result.unmapped, ...hidden.map(({ id, name }) => ({ id, name }))],
       layers: layers.map((layer) => ({ ...layer, isAutoLinked: layer.id in autoLinks })),
+      isStillChanging,
       images: { rendered, design: image },
     };
   } finally {
@@ -338,7 +341,7 @@ function pixelFinding(result: PixelResult | string): Finding {
   return { path, status: 'fail', reason: `그림이 ${((different / total) * 100).toFixed(1)}% 다름` };
 }
 
-type Compared = Omit<CheckResult, 'images' | 'layers'> & { layers: Omit<LayerResult, 'isAutoLinked'>[] };
+type Compared = Omit<CheckResult, 'images' | 'isStillChanging' | 'layers'> & { layers: Omit<LayerResult, 'isAutoLinked'>[] };
 
 function compareTree(
   root: FigmaNode,

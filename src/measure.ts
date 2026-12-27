@@ -70,24 +70,24 @@ export interface WebFont {
   platformFontFamily: string;
 }
 
-/** 페이지가 다 그려지고 움직임이 끝날 때까지 기다린다. */
-export async function settle(page: Page): Promise<void> {
-  await page.evaluate(async () => {
+/** 페이지가 다 그려지고 움직임이 끝날 때까지 기다린다. 제한 시간까지 계속 바뀌면 false다. */
+export function settle(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
     const QUIET_MS = 500;
     const DEADLINE_MS = 10_000;
-    await new Promise<void>((resolve) => {
-      let quiet = setTimeout(finish, QUIET_MS);
-      const deadline = setTimeout(finish, DEADLINE_MS);
+    const isQuiet = await new Promise<boolean>((resolve) => {
+      let quiet = setTimeout(finish, QUIET_MS, true);
+      const deadline = setTimeout(finish, DEADLINE_MS, false);
       const observer = new MutationObserver(() => {
         clearTimeout(quiet);
-        quiet = setTimeout(finish, QUIET_MS);
+        quiet = setTimeout(finish, QUIET_MS, true);
       });
       observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-      function finish() {
+      function finish(isQuiet: boolean) {
         observer.disconnect();
         clearTimeout(quiet);
         clearTimeout(deadline);
-        resolve();
+        resolve(isQuiet);
       }
     });
     await document.fonts.ready;
@@ -95,6 +95,7 @@ export async function settle(page: Page): Promise<void> {
       if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
       else animation.finish();
     }
+    return isQuiet;
   });
 }
 

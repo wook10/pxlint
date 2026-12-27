@@ -49,6 +49,13 @@ describe('설정 파일로 check', () => {
     assert.equal(status, 1);
   });
 
+  it('프로그램 오류는 코드 위치까지 보여준다', async () => {
+    await writeFile(join(dir, 'broken.json'), '{');
+    const { status, stdout } = await run([{ url: page(60), snapshot: 'broken.json' }]);
+    assert.match(stdout, /검사하지 못함\. SyntaxError[^]*\n\s+at /);
+    assert.equal(status, 1);
+  });
+
   it('--report로 모든 화면의 결과를 HTML 파일 하나에 담는다', async () => {
     const pc = design('1:1', 1200, 80);
     pc.document.name = '<img src=x onerror=alert(1)>';

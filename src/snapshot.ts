@@ -74,7 +74,7 @@ type CompactNode = Omit<FigmaNode, 'fills' | 'strokes' | 'children'> & {
 function parseOutput(output: string): FigmaNode {
   let parsed = JSON.parse(output) as { hash: string; document: CompactNode } | { text: string }[];
   // 파일로 저장된 도구 결과는 [{ type, text }] 모양일 수 있다.
-  if (Array.isArray(parsed)) parsed = JSON.parse(parsed[0]?.text ?? '') as { hash: string; document: CompactNode };
+  if (Array.isArray(parsed)) parsed = JSON.parse(parsed[0]?.text || '{}') as { hash: string; document: CompactNode };
   if (!parsed.document || hashText(JSON.stringify(parsed.document)) !== parsed.hash) {
     throw new Error('피그마에서 읽은 결과와 내용이 다릅니다. 결과를 고치거나 줄이지 말고 그대로 넣으세요');
   }
