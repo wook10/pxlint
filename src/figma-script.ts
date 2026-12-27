@@ -56,7 +56,7 @@ const readText = (node, out) => {
   const [base, ...others] = parts.map((part) => ({ ...readStyle(part), fills: readPaints(part.fills) }));
   const { fills, ...style } = base;
   out.fills = fills;
-  out.style = { ...style, textAutoResize: node.textAutoResize, textAlignHorizontal: node.textAlignHorizontal };
+  out.style = { ...style, textAutoResize: node.textAutoResize, textAlignHorizontal: node.textAlignHorizontal, textAlignVertical: node.textAlignVertical };
   if (others.length === 0) return;
   out.characterStyleOverrides = others.map((_, index) => index + 1);
   out.styleOverrideTable = Object.fromEntries(
