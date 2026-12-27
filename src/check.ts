@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, type CDPSession, type Page } from 'playwright';
 
 import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status } from './compare.ts';
-import type { CheckInput } from './config.ts';
+import { loadMapping, type CheckInput } from './config.ts';
 import { hasLineHeight, isDrawn, isGraphic, isHugText, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
@@ -99,7 +99,7 @@ export async function checkFiles({ snapshot, map, ...options }: CheckInput): Pro
   const absent = [snapshot, map].find((path) => path !== undefined && !existsSync(path));
   if (absent) throw new Error(`파일이 없습니다: ${absent}`);
   const { document } = JSON.parse(await readFile(snapshot, 'utf8')) as Snapshot;
-  const mapping = map ? (JSON.parse(await readFile(map, 'utf8')) as Mapping) : {};
+  const mapping = map ? await loadMapping(map) : {};
   const size = options.viewport ?? document.absoluteBoundingBox;
   if (!size) throw new Error('시안 크기를 알 수 없습니다. 브라우저 크기(viewport)를 정해 주세요');
   const viewport = { width: Math.round(size.width), height: Math.round(size.height) };

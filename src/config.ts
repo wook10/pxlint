@@ -28,6 +28,23 @@ export const checkInput = z.strictObject({
 });
 export type CheckInput = z.infer<typeof checkInput>;
 
+const mappingInput = z.record(
+  z.string(),
+  z.preprocess(
+    (entry) => (typeof entry === 'string' ? { selector: entry } : entry),
+    z.strictObject({
+      selector: z.string().optional(),
+      skip: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+    }),
+  ),
+);
+
+export async function loadMapping(path: string): Promise<z.infer<typeof mappingInput>> {
+  const parsed = mappingInput.safeParse(JSON.parse(await readFile(path, 'utf8')));
+  if (!parsed.success) throw new Error(`${path}의 형식이 맞지 않습니다\n${z.prettifyError(parsed.error)}`);
+  return parsed.data;
+}
+
 export async function loadConfig(path: string): Promise<CheckInput[]> {
   const parsed = z.array(checkInput).min(1).safeParse(JSON.parse(await readFile(path, 'utf8')));
   if (!parsed.success) throw new Error(`${path}의 형식이 맞지 않습니다\n${z.prettifyError(parsed.error)}`);
