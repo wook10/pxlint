@@ -10,6 +10,7 @@ import { designRect, hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLi
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
 import { comparePixels, type PixelResult, type Region } from './pixels.ts';
+import { describe } from './report.ts';
 import { imagePathOf, readSnapshot } from './snapshot.ts';
 import type { BorderSide, StyleSpec } from './spec.ts';
 
@@ -447,6 +448,7 @@ function compareTree(
       if (isInvisible) excludeInvisibleSize(node, design, rendered, isHolder);
       if (isCentered) for (const spec of [design, rendered]) spec.box = { ...spec.box, height: undefined };
       if (hidesWidth) for (const spec of [design, rendered]) spec.box = { ...spec.box, width: undefined };
+      const unskipped = skip ? [...compareSpecs(design, rendered).findings, ...(pictureFinding ? [pictureFinding] : [])] : [];
       design.excluded = { ...design.excluded, ...skip };
       // 그림으로 비교한 칠과 선은 수치로 비교하지 못했다고 다시 알리지 않는다.
       const isRedundant = ({ path, status }: Finding) =>
@@ -455,6 +457,12 @@ function compareTree(
       // 칠이 이미지인 레이어는 칠 항목에서 이미 알렸다.
       if (pictureFinding && !skip?.pixels && !isPicture(node)) findings.push(pictureFinding);
       if (node.type === 'TEXT' && element.text && !skip?.text) findings.push(textFinding(node, element));
+      // 적어 둔 이유와 다른 차이가 생겨도 알아챌 수 있게, 건너뛴 값의 지금 차이를 이유 뒤에 붙인다.
+      for (const finding of findings) {
+        if (!skip || !Object.hasOwn(skip, finding.path)) continue;
+        const differences = unskipped.filter(({ path, status }) => status === 'fail' && `${path}.`.startsWith(`${finding.path}.`));
+        if (differences.length > 0) finding.reason += ` (지금 차이: ${differences.map((difference) => describe(difference, origin)).join(', ')})`;
+      }
       const boxOnImage = designRect(node, root);
       result.layers.push({ ...layer, findings, origin, boxes: boxOnImage && { design: boxOnImage, rendered: element.box } });
     } else if (elements.length > 1 || mapped) {
