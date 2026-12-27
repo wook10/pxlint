@@ -119,6 +119,14 @@ describe('mcp', () => {
     ]);
   });
 
+  it('미검사 항목에도 셀렉터와 자동 연결 표시를 붙인다', async () => {
+    const linked = await checkPage('filter:blur(2px)');
+    assert.partialDeepStrictEqual(linked.unchecked, [{ layer: 'Box 1:2 (1:2)', selector: '[data-figma-id~="1:2"]', path: 'filter' }]);
+    assert.equal('autoLinked' in linked.unchecked[0], false);
+    const found = await checkPage('filter:blur(2px)', '9:9');
+    assert.partialDeepStrictEqual(found.unchecked, [{ selector: 'body > div:nth-child(1) > div:nth-child(1)', autoLinked: true, path: 'filter' }]);
+  });
+
   it('실패한 호출의 이유를 AI가 읽을 수 있게 돌려주고 서버는 계속 동작한다', async () => {
     const missing = await call('spec', { snapshot: join(dir, 'none.json') });
     assert.equal(missing.isError, true);

@@ -123,8 +123,10 @@ ${readScript(nodeId)}`);
 function summarize(result: CheckResult) {
   const { counts, layers, unmapped } = result;
   const list = (wanted: Status) =>
-    layers.flatMap(({ id, name, findings }) =>
-      findings.filter(({ status }) => status === wanted).map(({ path, reason }) => ({ layer: `${name} (${id})`, path, reason })),
+    layers.flatMap(({ id, name, selector, isAutoLinked, findings }) =>
+      findings
+        .filter(({ status }) => status === wanted)
+        .map(({ path, reason }) => ({ layer: `${name} (${id})`, selector, ...(isAutoLinked && { autoLinked: true }), path, reason })),
     );
   return {
     status: verdictOf(result),
