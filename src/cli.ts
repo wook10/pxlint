@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { inspect, parseArgs, stripVTControlCharacters } from 'node:util';
 
-import { checkFiles } from './check.ts';
+import { checkFiles, type Verdict, verdictOf } from './check.ts';
 import { CONFIG_PATH, DIR, loadConfig, type CheckInput } from './config.ts';
 import { countVerdicts, renderHtml, type Screen, verdictOfScreen } from './html-report.ts';
 import { serveMcp } from './mcp.ts';
@@ -22,6 +22,7 @@ const USAGE = `사용법:
     --focus <레이어 ID>               키보드로 선택한 모습으로 비교
   pxlint check                       ${CONFIG_PATH}에 적은 화면을 모두 비교
     --report <파일.html>              결과를 HTML로도 저장 (두 방식 모두 가능)
+    --strict                         확인 필요도 실패로 끝냄 (두 방식 모두 가능)
   pxlint mcp                         AI가 쓰는 MCP 서버 실행 (stdio)`;
 
 process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
@@ -40,6 +41,7 @@ const { positionals, values } = parseArgs({
     hover: { type: 'string' },
     focus: { type: 'string' },
     report: { type: 'string' },
+    strict: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -72,8 +74,8 @@ if (values.help) {
   });
   console.log(renderReport(result));
   await saveReport([{ url: target, details, outcome: result }]);
-  if (result.counts.fail > 0) process.exitCode = 1;
-} else if (command === 'check' && !target && Object.keys(values).every((name) => name === 'report')) {
+  if (isFailure(verdictOf(result))) process.exitCode = 1;
+} else if (command === 'check' && !target && Object.keys(values).every((name) => name === 'report' || name === 'strict')) {
   if (existsSync(CONFIG_PATH)) await checkAll();
   else fail(`${CONFIG_PATH}이 없습니다. 검사할 화면을 적거나 주소와 시안을 직접 넣어 주세요\n\n${USAGE}`);
 } else if (command === 'mcp') {
@@ -104,7 +106,11 @@ async function checkAll() {
   }
   await saveReport(screens);
   console.log(`전체 화면 ${screens.length}개: ${countVerdicts(screens)}`);
-  if (screens.some((screen) => verdictOfScreen(screen) === 'fail')) process.exitCode = 1;
+  if (screens.some((screen) => isFailure(verdictOfScreen(screen)))) process.exitCode = 1;
+}
+
+function isFailure(verdict: Verdict): boolean {
+  return verdict === 'fail' || (values.strict === true && verdict === 'review');
 }
 
 function reasonOf(error: unknown): string {
