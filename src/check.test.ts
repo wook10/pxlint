@@ -816,6 +816,22 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(pinned, html(49.1)), 'fail'), ['1:4 box.x']);
   });
 
+  it('앞에 올림된 글자가 여럿이면 좁아진 만큼 더 허용하고, 그보다 밀리면 잡는다', async () => {
+    const wide = textWidth + 0.6;
+    const tab = (id: string, x: number, child: FigmaNode) => ({ ...box(id, 0, { layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', children: [child] }), ...rect(x, 0, wide, 20) });
+    const label = (id: string, x: number) => ({ ...text(id, x, 0), ...rect(x, 0, wide, 20) });
+    const title = { ...box('1:4', 0, { fills: [solid(255, 0, 0)] }), ...rect(wide * 2, 0, 60, 20) };
+    const tabs = [tab('1:5', 0, label('1:8', 0)), tab('1:6', wide, label('1:9', wide)), tab('1:7', wide * 2, title)];
+    const design = page([{ ...box('1:2', 0, { fills: [solid(255, 255, 255)], layoutMode: 'HORIZONTAL', children: tabs }), ...rect(0, 0, 300, 40) }]);
+    const html = (x: number) => `<div data-figma-id="1:2" style="position:relative;width:300px;height:40px;background:#fff">
+      <p data-figma-id="1:8" style="position:absolute;left:0">Save</p><p data-figma-id="1:9" style="position:absolute;left:${textWidth}px">Save</p>
+      <b data-figma-id="1:4" style="position:absolute;left:${x}px;width:60px;height:20px;background:red"></b></div>`;
+    const failures = async (shift: number) => paths(await run(design, html(textWidth * 2 + shift)), 'fail');
+    assert.deepEqual(await failures(0), []);
+    assert.deepEqual(await failures(-0.5), ['1:4 box.x']);
+    assert.deepEqual(await failures(3), ['1:4 box.x']);
+  });
+
   it('글자 안에 따로 연결한 글자가 있으면 빼고 재고, 연결하지 않았으면 함께 잰다', async () => {
     const html = '<h2 data-figma-id="1:2" style="display:flex;gap:6px;font:inherit">Save <span data-figma-id="1:3">Save</span></h2>';
     const inner = text('1:3', textWidth + 6, 0);
