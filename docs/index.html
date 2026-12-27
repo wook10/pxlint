@@ -267,10 +267,11 @@ npx pxlint spec</code></pre>
         <table>
           <thead><tr><th scope="col">Compared</th><th scope="col">Passes when</th></tr></thead>
           <tbody>
-      <tr><th scope="row">Position, size, gaps</th><td>Within 0.5px. Text gets a little more: 2px in width if it sizes itself, and 1px up or down if it sits on a shared baseline.</td></tr>
-      <tr><th scope="row">Font, weight, line height, letter spacing</th><td>The same.</td></tr>
+      <tr><th scope="row">Position, size, gaps</th><td>Within 0.5px. Text gets a little more: 2px in width if it sizes itself, and 1px up or down if it sits on a shared baseline. A gap after letter-spaced text also allows for that spacing.</td></tr>
+      <tr><th scope="row">Font, weight, line height, letter spacing, text decoration</th><td>The same. A single line can use another line height if the text lands in the same place.</td></tr>
       <tr><th scope="row">Colors, borders, corners, shadows</th><td>The same.</td></tr>
       <tr><th scope="row">Icons</th><td>No more than 1% of the pixels differ.</td></tr>
+      <tr><th scope="row">Elements not in the design</th><td>There are none. Any it finds are listed for you to check.</td></tr>
       <tr><th scope="row">Hover and focus</th><td>The same rules. CSS states only, not ones made with JavaScript.</td></tr>
           </tbody>
         </table>
@@ -284,7 +285,7 @@ npx pxlint spec</code></pre>
 
     <article id="measured" hidden>
       <h1>How we measured</h1>
-      <p>The numbers on the front page come from six saved screens of a real app.</p>
+      <p>The numbers on the front page come from six saved screens of a real app, measured with version 0.3.0.</p>
       <section id="speed">
         <h2>Speed</h2>
         <p>We ran the whole pxlint command on each screen, starting the browser included, with no layers linked by hand. It compared 7,858 values in 11 seconds, about two seconds a screen. Your time depends on your screens and your computer.</p>
