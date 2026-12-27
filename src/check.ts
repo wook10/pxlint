@@ -434,9 +434,11 @@ function compareTree(
       const isHolder = placed?.isHolder ?? false;
       const origin = placed && placeRelative(design, rendered, placed, parent, ancestor, previous);
       const error = placed?.error ?? 0;
+      const textsBefore = ancestor ? hugTextsBefore(node, ancestor.node) : [];
+      const isShifted = textsBefore.length > 0 || (ancestor?.isHolder && toStyleSpec(ancestor.node, root).hugsText);
       design.slack = {
         'box.height': heightRounding(node, parent),
-        'box.x': ancestor && ((ancestor.isHolder && toStyleSpec(ancestor.node, root).hugsText) || followsHugText(node, ancestor.node)) ? HUG_TEXT_SHIFT : 0,
+        'box.x': isShifted ? Math.max(HUG_TEXT_SHIFT, roundedUp(textsBefore, layers) - HUG_TEXT_SHIFT) : 0,
         'box.y': error,
         // CSS 자간은 마지막 글자 뒤에도 붙어서, 시안대로 만들어도 다음 레이어까지의 간격이 그만큼 달라진다.
         gap: parent?.layoutMode === 'VERTICAL' ? error + (previous?.error ?? 0) : Math.abs(previous?.node.style?.letterSpacing ?? 0),
@@ -687,16 +689,25 @@ const HUG_TEXT_SHIFT = 1 - DEFAULT_TOLERANCE.geometry;
  * 피그마는 글자 폭을 정수로 올리므로, 같은 줄에서 그 뒤에 놓인 레이어는 화면보다 조금 밀려 있다.
  * 줄의 오른쪽 끝에 맞춰지는 레이어는 글자 폭이 달라도 밀리지 않는다.
  */
-function followsHugText(node: FigmaNode, ancestor: FigmaNode): boolean {
+function hugTextsBefore(node: FigmaNode, ancestor: FigmaNode): FigmaNode[] {
   const inFlow = (ancestor.children ?? []).filter((child) => isDrawn(child) && child.layoutPositioning !== 'ABSOLUTE');
   const index = inFlow.findIndex((child) => drawnNodes(child).includes(node));
   const holder = inFlow[index];
-  if (!holder) return false;
+  if (!holder) return [];
   const before = inFlow.slice(0, index);
   const isPinnedRight =
     ['SPACE_BETWEEN', 'MAX'].includes(ancestor.primaryAxisAlignItems ?? '') || before.some((child) => child.layoutSizingHorizontal === 'FILL');
-  if (ancestor.layoutMode === 'HORIZONTAL' && !isPinnedRight && before.some((child) => toStyleSpec(child, ancestor).hugsText)) return true;
-  return holder !== node && followsHugText(node, holder);
+  const pushing = ancestor.layoutMode === 'HORIZONTAL' && !isPinnedRight ? before.filter((child) => toStyleSpec(child, ancestor).hugsText) : [];
+  return [...pushing, ...(holder !== node ? hugTextsBefore(node, holder) : [])];
+}
+
+/** 앞의 글자들이 화면보다 넓게 올려진 px의 합. 한 덩어리 안에서는 줄이 나뉠 수 있어 가장 큰 것만 센다. */
+function roundedUp(siblings: FigmaNode[], layers: Map<string, Layer>): number {
+  const excess = ({ id, type }: FigmaNode) => {
+    const placed = type === 'TEXT' ? layers.get(id)?.match?.placed : undefined;
+    return placed ? Math.min(1, Math.max(0, placed.design.width - placed.rendered.width)) : 0;
+  };
+  return siblings.reduce((sum, sibling) => sum + Math.max(0, ...drawnNodes(sibling).map(excess)), 0);
 }
 
 function excludePictures(node: FigmaNode, design: StyleSpec) {
