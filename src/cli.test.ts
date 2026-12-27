@@ -104,6 +104,14 @@ describe('도움말과 오류', () => {
     }
   });
 
+  it('화면 하나를 열지 못해도 --report에 이유를 남기고 실패한다', async () => {
+    const { status, stderr } = run('check', 'http://localhost:1', 'pc.json', '--report', 'out/report.html');
+    const html = await readFile(join(dir, 'out/report.html'), 'utf8');
+    assert.match(html, /검사하지 못함\. 화면을 열 수 없습니다/);
+    assert.match(stderr, /^화면을 열 수 없습니다/);
+    assert.equal(status, 1);
+  });
+
   it('잘못 쓰면 코드 위치 없이 이유만 알려주고 실패한다', () => {
     const cases: [string[], RegExp][] = [
       [['--hepl'], /--hepl[^]*사용법:/],

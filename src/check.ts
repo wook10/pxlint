@@ -258,11 +258,12 @@ function pixelRegions(
   const isMatched = ({ id }: FigmaNode) => matches.get(id)?.elements.length === 1;
   const drawings = drawnNodes(root).filter((node) => isMatched(node) && !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches)));
   const isSkipped = ({ id }: FigmaNode) => typeof entryOf(mapping, id).skip === 'string';
+  const skippedIds = new Set(drawnNodes(root).filter(isSkipped).flatMap(drawnNodes).map(({ id }) => id));
   const hidden: FigmaNode[] = [];
   const regions = drawings.flatMap((node) => {
     const [element] = matches.get(node.id)?.elements ?? [];
     const design = designRect(node, root);
-    if (!element || !design || isSkipped(node)) return [];
+    if (!element || !design || skippedIds.has(node.id)) return [];
     const pictures = drawnNodes(node).filter(isPicture);
     const areas = pictures.length === 0 ? [design] : [];
     const icons = unmatchedIcons(node, (child) => isMatched(child) || isSkipped(child));
@@ -383,7 +384,7 @@ function compareTree(
 
     if (typeof skip === 'string') {
       result.layers.push({ ...layer, findings: [{ path: 'layer', status: 'note', reason: skip }] });
-      coversChildren = 'all';
+      return undefined;
     } else if (match) {
       const { element, rendered, isInvisible, isCentered, hidesWidth } = match;
       const contents = match.isTransparent && ancestor ? visibleInside(node, layers, mapping) : [];
