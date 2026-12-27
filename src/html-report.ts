@@ -2,7 +2,7 @@ import { verdictOf, type CheckResult, type LayerResult, type Verdict } from './c
 import type { Finding, Status } from './compare.ts';
 import type { Rect } from './measure.ts';
 import { pngSize } from './pixels.ts';
-import { countAutoLinked, format, STILL_CHANGING, VERDICTS } from './report.ts';
+import { countAutoLinked, findingsWith, format, ORIGIN_PATHS, STILL_CHANGING, VERDICTS } from './report.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export interface Screen {
@@ -53,11 +53,7 @@ function renderScreen(screen: Screen, index: number): string {
   const { counts, layers, unmapped, unmappedOther, images } = outcome;
   const failures = layers.filter(({ findings }) => findings.some(({ status }) => status === 'fail'));
   const reasons = (wanted: Status) =>
-    layers.flatMap(({ id, name, findings }) =>
-      findings
-        .filter(({ status }) => status === wanted)
-        .map(({ path, reason }) => `<li>${escape(`${name} (${id}) ${path}: ${reason}`)}</li>`),
-    );
+    findingsWith(layers, wanted).map(({ id, name, path, reason }) => `<li>${escape(`${name} (${id}) ${path}: ${reason}`)}</li>`);
   const picture = (of: 'design' | 'rendered', title: string) => {
     const image = images[of];
     // 시안이 화면의 일부일 수 있으므로 시안 전체와 연결된 자리만 보여준다.
@@ -98,7 +94,7 @@ function renderFailure({ id, name, selector, isAutoLinked, origin, findings, box
 
 function renderFinding({ path, design, rendered, delta, reason }: Finding, origin: string | undefined): string {
   const difference = delta === undefined ? '' : `${delta > 0 ? '+' : ''}${format(delta)}`;
-  const from = origin && ['box.x', 'box.y', 'gap'].includes(path) ? `기준: ${origin}` : '';
+  const from = origin && ORIGIN_PATHS.includes(path) ? `기준: ${origin}` : '';
   const note = [difference, reason ?? '', from].filter(Boolean).join(' · ');
   return `<tr><td><code>${escape(path)}</code><td>${value(design)}<td>${value(rendered)}<td>${escape(note)}`;
 }

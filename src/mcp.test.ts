@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import type { Summary } from './mcp.ts';
+
 const black = { type: 'SOLID', blendMode: 'NORMAL', color: { r: 0, g: 0, b: 0, a: 1 } };
 const box = (id: string, y: number, children: object[] = []) => ({
   id,
@@ -50,7 +52,7 @@ describe('mcp', () => {
     const html = `<!doctype html><style>*{margin:0}div{position:absolute;width:100px;height:40px;background:#000}</style>
       <div data-figma-id="1:1"><div data-figma-id="${id}" style="top:10px;border-radius:8px;${style}"></div></div>`;
     const { content } = await call('check', { url: `data:text/html,${encodeURIComponent(html)}`, snapshot: path });
-    return JSON.parse(content[0]!.text);
+    return JSON.parse(content[0]!.text) as Summary;
   };
 
   before(async () => {

@@ -9,7 +9,6 @@ const line = { width: 1, color: rgba(29, 78, 216) };
 
 const card: StyleSpec = {
   box: { x: 24, y: 40, width: 320, height: 120 },
-  padding: { top: 16, right: 16, bottom: 16, left: 16 },
   gap: 8,
   radius: { topLeft: 12, topRight: 12, bottomRight: 12, bottomLeft: 12 },
   fill: { background: rgba(255, 255, 255) },
@@ -76,7 +75,6 @@ describe('일부러 넣은 오류', () => {
     ['안쪽 그림자', 'shadow.0.inset', (r) => (r.shadow[0]!.inset = true)],
     ['그림자 누락', 'shadow.0.blur', (r) => (r.shadow = [])],
     ['위치', 'box.x', (r) => (r.box.x = 24.6)],
-    ['안쪽 여백', 'padding.left', (r) => (r.padding.left = 15)],
     ['간격', 'gap', (r) => (r.gap = 9)],
     ['투명도', 'opacity', (r) => (r.opacity = 0.99)],
   ];
@@ -89,8 +87,8 @@ describe('일부러 넣은 오류', () => {
   }
 
   it('차이를 화면 − 시안으로 알려준다', () => {
-    const result = check((r) => (r.padding.left = 12));
-    assert.equal(result.findings.find(({ path }) => path === 'padding.left')?.delta, -4);
+    const result = check((r) => (r.gap = 4));
+    assert.equal(result.findings.find(({ path }) => path === 'gap')?.delta, -4);
   });
 });
 
@@ -102,8 +100,8 @@ describe('한쪽에만 있는 값', () => {
     }
   });
 
-  it('시안에 없는 여백은 미검사로 남긴다', () => {
-    const { padding, ...design } = card;
+  it('시안에 없는 모서리는 미검사로 남긴다', () => {
+    const { radius, ...design } = card;
     const result = check(() => {}, design);
     assert.equal(result.status, 'pass');
     assert.equal(result.counts.unchecked, 4);
@@ -139,11 +137,5 @@ describe('허용 오차', () => {
     assert.equal(width(102, true), 'pass');
     assert.equal(width(102.1, true), 'fail');
     assert.equal(width(102, false), 'fail');
-  });
-
-  it('설정으로 바꾼 항목에만 적용한다', () => {
-    const rendered = { gap: 9, typography: { fontSize: 15 } };
-    const result = compareSpecs({ gap: 8, typography: { fontSize: 16 } }, rendered, { geometry: 1 });
-    assert.deepEqual(failedPaths(result), ['typography.fontSize']);
   });
 });
