@@ -729,6 +729,16 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await checkFiles({ url: urlOf(html('#c33')), snapshot }), 'fail'), ['1:2 pixels']);
   });
 
+  it('매핑 파일에 모르는 이름이 있으면 멈춘다', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'pxlint-'));
+    t.after(() => rm(dir, { recursive: true }));
+    const snapshot = join(dir, 'design.json');
+    const map = join(dir, 'map.json');
+    await writeFile(snapshot, JSON.stringify({ document: page([]) }));
+    await writeFile(map, JSON.stringify({ '1:2': { selecter: 'p' } }));
+    await assert.rejects(checkFiles({ url: urlOf(''), snapshot, map }), /형식이 맞지 않습니다[^]*selecter[^]*1:2/);
+  });
+
   it('위치를 잴 기준이 없거나 매핑이 시안과 맞지 않으면 멈춘다', async () => {
     await assert.rejects(run({ ...page([]), id: '9:9' }, ''), /시안 전체\(Page, 9:9\).*0개 연결됨/);
     await assert.rejects(run(page([]), '', { '7:7': 'p' }), /연결되어 있습니다: 7:7/);
