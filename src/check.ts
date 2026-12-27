@@ -5,11 +5,11 @@ import { chromium, type CDPSession, type Page } from 'playwright';
 
 import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status } from './compare.ts';
 import { loadMapping, type CheckInput } from './config.ts';
-import { hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLineHeight, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
+import { designRect, hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLineHeight, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
 import { comparePixels, type PixelResult, type Region } from './pixels.ts';
-import { imagePathOf, type Snapshot } from './snapshot.ts';
+import { imagePathOf, readSnapshot } from './snapshot.ts';
 import type { BorderSide, StyleSpec } from './spec.ts';
 
 /**
@@ -100,7 +100,7 @@ interface Layer {
 export async function checkFiles({ snapshot, map, ...options }: CheckInput): Promise<CheckResult> {
   const absent = [snapshot, map].find((path) => path !== undefined && !existsSync(path));
   if (absent) throw new Error(`파일이 없습니다: ${absent}`);
-  const { document } = JSON.parse(await readFile(snapshot, 'utf8')) as Snapshot;
+  const { document } = await readSnapshot(snapshot);
   const mapping = map ? await loadMapping(map) : {};
   const size = options.viewport ?? document.absoluteBoundingBox;
   if (!size) throw new Error('시안 크기를 알 수 없습니다. 브라우저 크기(viewport)를 정해 주세요');
@@ -236,11 +236,6 @@ function holdsUnmatchedGraphic(node: FigmaNode, matches: Map<string, Match>): bo
     (child) =>
       isDrawn(child) && matches.get(child.id)?.elements.length !== 1 && (isGraphic(child) || holdsUnmatchedGraphic(child, matches)),
   );
-}
-
-function designRect({ absoluteBoundingBox: box }: FigmaNode, root: FigmaNode): Rect | undefined {
-  const origin = root.absoluteBoundingBox;
-  return box && origin ? { ...box, x: box.x - origin.x, y: box.y - origin.y } : undefined;
 }
 
 /**
@@ -479,13 +474,17 @@ function readLayer(
   if (!isCentered && isIntrinsicLineHeight(node) && rendered.typography && rendered.typography.lineHeight === undefined) {
     design.excluded = { ...design.excluded, 'typography.lineHeight': '피그마의 자동 행간과 화면의 normal은 수치로 비교할 수 없음' };
   }
-  const designBox = design.box as Rect | undefined;
-  const renderedBox = rendered.box as Rect | undefined;
+  const designBox = toRect(design.box);
+  const renderedBox = toRect(rendered.box);
   const lineError = hasLineHeight(node) || node.style?.textAlignVertical ? element.textError + (isCentered ? textRounding(node) / 2 : 0) : 0;
   const error = node.type === 'TEXT' ? Math.max(lineError, isOnBaseline(node, root) ? BASELINE_ROUNDING : 0) : 0;
   const placed = designBox && renderedBox && { node, design: designBox, rendered: renderedBox, error, hidesWidth, isHolder: false };
   const isTransparent = isInvisible && (isPaintedElsewhere || isUnpainted(element));
   return { design, match: { element, rendered, placed, isTransparent, isInvisible, isCentered, hidesWidth } };
+}
+
+function toRect({ x, y, width, height }: NonNullable<StyleSpec['box']> = {}): Rect | undefined {
+  return x === undefined || y === undefined || width === undefined || height === undefined ? undefined : { x, y, width, height };
 }
 
 // 피그마는 밑선을 맞춘 글자의 상자만 정수 위치로 옮긴다. 글자가 그려지는 자리는 그대로다.

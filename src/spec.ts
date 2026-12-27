@@ -27,8 +27,7 @@ export interface BorderSide {
 export interface StyleSpec {
   /** x, y는 기준 요소에서 잰 거리 */
   box?: { x?: number; y?: number; width?: number; height?: number };
-  /** padding과 gap은 CSS 속성값이 아니라 화면에서 잰 거리 */
-  padding?: { top?: number; right?: number; bottom?: number; left?: number };
+  /** CSS 속성값이 아니라 화면에서 잰 거리 */
   gap?: number;
   radius?: { topLeft?: number; topRight?: number; bottomRight?: number; bottomLeft?: number };
   fill?: { background?: RGBA };

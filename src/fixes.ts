@@ -1,5 +1,5 @@
 import type { CheckResult } from './check.ts';
-import { format } from './report.ts';
+import { format, ORIGIN_PATHS } from './report.ts';
 import { isRGBA, type Leaf } from './spec.ts';
 
 /** 화면을 시안에 맞추려고 고칠 값 하나 */
@@ -24,7 +24,7 @@ export function listFixes({ layers }: CheckResult): Fix[] {
       findings
         .filter(({ status }) => status === 'fail')
         .map(({ path, design, rendered, reason }) => {
-          const isDistance = ['box.x', 'box.y', 'gap'].includes(path);
+          const isDistance = ORIGIN_PATHS.includes(path);
           const fix: Fix = {
             layer: `${name} (${id})`,
             selector,

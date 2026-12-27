@@ -101,12 +101,16 @@ export function imagePathOf(snapshotPath: string): string {
   return `${snapshotPath.replace(/\.json$/, '')}.png`;
 }
 
+export async function readSnapshot(path: string): Promise<Snapshot> {
+  return JSON.parse(await readFile(path, 'utf8')) as Snapshot;
+}
+
 /** dir에 저장된 시안마다 수치 명세를 만들고 파일 경로를 돌려준다. */
 export async function writeSpecs(dir: string): Promise<string[]> {
   const files = (await readdir(dir)).filter((name) => name.endsWith('.json'));
   return Promise.all(
     files.map(async (name) => {
-      const snapshot = JSON.parse(await readFile(join(dir, name), 'utf8')) as Snapshot;
+      const snapshot = await readSnapshot(join(dir, name));
       const path = join(dir, name.replace(/\.json$/, '.md'));
       await writeFile(path, renderSpec(snapshot));
       return path;

@@ -1,18 +1,25 @@
-import { verdictOf, type CheckResult, type Verdict } from './check.ts';
+import { verdictOf, type CheckResult, type LayerResult, type Verdict } from './check.ts';
 import type { Finding, Status } from './compare.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export const VERDICTS: Record<Verdict, string> = { pass: '통과', review: '확인 필요', fail: '실패' };
 export const STILL_CHANGING = '화면이 10초 넘게 계속 바뀌어 바뀌는 중에 쟀습니다. 결과가 실제와 다를 수 있습니다.';
 
+/** 기준 요소에서 잰 거리라 기준을 함께 알려야 하는 항목 */
+export const ORIGIN_PATHS = ['box.x', 'box.y', 'gap'];
+
+export function findingsWith(layers: LayerResult[], wanted: Status) {
+  return layers.flatMap(({ id, name, selector, isAutoLinked, findings }) =>
+    findings.filter(({ status }) => status === wanted).map((finding) => ({ id, name, selector, isAutoLinked, ...finding })),
+  );
+}
+
 export function renderReport(result: CheckResult): string {
   const { counts, layers, unmapped, unmappedOther } = result;
   const lines: string[] = [];
   if (result.isStillChanging) lines.push(`주의: ${STILL_CHANGING}`, '');
 
-  const brokenFonts = layers.flatMap(({ name, findings }) =>
-    findings.filter(({ path, status }) => path === 'typography.fontFamily' && status === 'fail').map((finding) => ({ name, ...finding })),
-  );
+  const brokenFonts = findingsWith(layers, 'fail').filter(({ path }) => path === 'typography.fontFamily');
   if (brokenFonts.length > 0) {
     lines.push('폰트부터 확인하세요. 글꼴이 다르면 글자 폭과 줄바꿈도 함께 틀어집니다.');
     for (const { name, design, rendered } of brokenFonts) lines.push(`  ${name}: 시안 ${design}, 화면 ${rendered}`);
@@ -27,9 +34,7 @@ export function renderReport(result: CheckResult): string {
   }
 
   const list = (title: string, wanted: Status) => {
-    const found = layers.flatMap(({ id, name, findings }) =>
-      findings.filter(({ status }) => status === wanted).map(({ path, reason }) => `  ${name} (${id}) ${path}: ${reason}`),
-    );
+    const found = findingsWith(layers, wanted).map(({ id, name, path, reason }) => `  ${name} (${id}) ${path}: ${reason}`);
     if (found.length > 0) lines.push(title, ...found);
   };
   list('참고 (이유가 있어 비교하지 않음)', 'note');
@@ -56,7 +61,7 @@ function describe({ path, design, rendered, delta, reason }: Finding, origin: st
     return `${path}: ${reason}${value === undefined ? '' : ` (${format(value)})`}`;
   }
   const difference = delta === undefined ? '' : ` (${delta > 0 ? '+' : ''}${format(delta)})`;
-  const from = origin && ['box.x', 'box.y', 'gap'].includes(path) ? ` [기준: ${origin}]` : '';
+  const from = origin && ORIGIN_PATHS.includes(path) ? ` [기준: ${origin}]` : '';
   return `${path}: 시안 ${format(design)}, 화면 ${format(rendered)}${difference}${from}`;
 }
 

@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { isDrawn, isVisible, type FigmaNode } from './figma.ts';
+import { designRect, isDrawn, isVisible, type FigmaNode } from './figma.ts';
 import type { Rect } from './measure.ts';
 
 interface LinkNode {
@@ -39,12 +39,12 @@ export async function linkLayers(page: Page, root: FigmaNode, options: LinkOptio
 }
 
 function toLinkNode(node: FigmaNode, root: FigmaNode, skipped: Set<string>): LinkNode | undefined {
-  const { id, type, characters, absoluteBoundingBox: box, children = [] } = node;
-  const origin = root.absoluteBoundingBox;
-  if (!isDrawn(node) || skipped.has(id) || !box || !origin) return undefined;
+  const { id, type, characters, children = [] } = node;
+  const box = designRect(node, root);
+  if (!isDrawn(node) || skipped.has(id) || !box) return undefined;
   return {
     id,
-    box: { ...box, x: box.x - origin.x, y: box.y - origin.y },
+    box,
     text: type === 'TEXT' ? characters : undefined,
     isPainted: isVisible(node),
     children: children.flatMap((child) => toLinkNode(child, root, skipped) ?? []),

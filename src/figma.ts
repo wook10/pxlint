@@ -1,3 +1,4 @@
+import type { Rect } from './measure.ts';
 import { formatColor, type BorderSide, type RGBA, type Shadow, type StyleSpec } from './spec.ts';
 
 export interface FigmaPaint {
@@ -109,9 +110,15 @@ const CSS_BOX_TYPES = new Set(['FRAME', 'RECTANGLE', 'COMPONENT', 'COMPONENT_SET
 const CONTAINER_TYPES = new Set(['GROUP', 'SECTION']);
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
 
+/** 시안 상자를 root의 왼쪽 위에서 잰 자리로 옮긴다. */
+export function designRect({ absoluteBoundingBox: box }: FigmaNode, root: FigmaNode): Rect | undefined {
+  const origin = root.absoluteBoundingBox;
+  return box && origin ? { ...box, x: box.x - origin.x, y: box.y - origin.y } : undefined;
+}
+
 /**
  * 노드 하나를 공통 수치 형식으로 바꾼다. 위치는 frame의 왼쪽 위에서 잰다.
- * padding과 gap은 화면에서 잰 거리여야 하므로 노드 속성만으로 채우지 않는다.
+ * gap은 화면에서 잰 거리여야 하므로 노드 속성만으로 채우지 않는다.
  */
 export function toStyleSpec(node: FigmaNode, frame: FigmaNode): StyleSpec {
   const unsupported: Record<string, string> = {};

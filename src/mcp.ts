@@ -12,8 +12,8 @@ import { parseFigmaUrl } from './figma.ts';
 import { readScript } from './figma-script.ts';
 import { listFixes } from './fixes.ts';
 import { renderSpec } from './render-spec.ts';
-import { STILL_CHANGING } from './report.ts';
-import { NO_TOKEN, pull, readToken, saveDesign, type Snapshot } from './snapshot.ts';
+import { findingsWith, STILL_CHANGING } from './report.ts';
+import { NO_TOKEN, pull, readSnapshot, readToken, saveDesign } from './snapshot.ts';
 
 const INSTRUCTIONS = `피그마 시안과 브라우저에 그려진 화면의 수치를 비교한다.
 피그마 링크를 받았는데 저장된 시안이 없거나 시안이 바뀌었으면 pull로 저장한다. 토큰이 없다고 나오면 사용자에게 .env에 FIGMA_TOKEN을 직접 적어 달라고 한다. 토큰을 대화에 붙여넣게 하거나 .env를 열어 보지 않는다. 사용자가 토큰을 쓰지 않겠다고 하고 피그마 MCP가 연결되어 있으면 design_script와 save_design으로 저장한다.
@@ -101,7 +101,7 @@ ${readScript(nodeId)}`);
     },
     async ({ snapshot }) => {
       if (!existsSync(snapshot)) throw new Error(`파일이 없습니다: ${snapshot}`);
-      return text(renderSpec(JSON.parse(await readFile(snapshot, 'utf8')) as Snapshot));
+      return text(renderSpec(await readSnapshot(snapshot)));
     },
   );
 
@@ -120,14 +120,18 @@ ${readScript(nodeId)}`);
   return server;
 }
 
+export type Summary = ReturnType<typeof summarize>;
+
 function summarize(result: CheckResult) {
   const { counts, layers, unmapped } = result;
   const list = (wanted: Status) =>
-    layers.flatMap(({ id, name, selector, isAutoLinked, findings }) =>
-      findings
-        .filter(({ status }) => status === wanted)
-        .map(({ path, reason }) => ({ layer: `${name} (${id})`, selector, ...(isAutoLinked && { autoLinked: true }), path, reason })),
-    );
+    findingsWith(layers, wanted).map(({ id, name, selector, isAutoLinked, path, reason }) => ({
+      layer: `${name} (${id})`,
+      selector,
+      ...(isAutoLinked && { autoLinked: true }),
+      path,
+      reason,
+    }));
   return {
     status: verdictOf(result),
     ...(result.isStillChanging && { warning: STILL_CHANGING }),

@@ -3,7 +3,7 @@ import { flattenSpec, isRGBA, type Leaf, type RGBA, type StyleSpec } from './spe
 /** unchecked는 비교하지 못해 직접 봐야 하는 값, note는 이유가 있어 비교하지 않은 값이다. */
 export type Status = 'pass' | 'fail' | 'unchecked' | 'note';
 
-export interface Tolerance {
+interface Tolerance {
   /** 글자, 모서리, 테두리, 그림자. 계산상 반올림만 허용한다. */
   style: number;
   /** 위치, 크기, 간격 */
@@ -34,12 +34,7 @@ export interface CompareResult {
   findings: Finding[];
 }
 
-export function compareSpecs(
-  design: StyleSpec,
-  rendered: StyleSpec,
-  tolerance: Partial<Tolerance> = {},
-): CompareResult {
-  const limits = { ...DEFAULT_TOLERANCE, ...tolerance };
+export function compareSpecs(design: StyleSpec, rendered: StyleSpec): CompareResult {
   const designLeaves = flattenSpec(design);
   const renderedLeaves = flattenSpec(rendered);
   const excluded = Object.entries(design.excluded ?? {});
@@ -51,7 +46,7 @@ export function compareSpecs(
   ];
   for (const path of new Set([...designLeaves.keys(), ...renderedLeaves.keys()])) {
     if (isUnder(path, excluded) || isUnder(path, unsupported)) continue;
-    const limit = limitFor(path, design.hugsText ?? false, limits) + (design.slack?.[path] ?? 0);
+    const limit = limitFor(path, design.hugsText ?? false) + (design.slack?.[path] ?? 0);
     findings.push({ path, ...compareLeaf(path, designLeaves.get(path), renderedLeaves.get(path), limit) });
   }
 
@@ -65,10 +60,10 @@ function isUnder(path: string, entries: [string, string][]): boolean {
   return entries.some(([parent]) => path === parent || path.startsWith(`${parent}.`));
 }
 
-function limitFor(path: string, hugsText: boolean, limits: Tolerance): number {
+function limitFor(path: string, hugsText: boolean): number {
   if (path === 'opacity') return ALPHA_ROUNDING;
-  if (path === 'box.width' && hugsText) return limits.hugTextWidth;
-  return /^(box|padding|gap)\b/.test(path) ? limits.geometry : limits.style;
+  if (path === 'box.width' && hugsText) return DEFAULT_TOLERANCE.hugTextWidth;
+  return /^(box|gap)\b/.test(path) ? DEFAULT_TOLERANCE.geometry : DEFAULT_TOLERANCE.style;
 }
 
 function compareLeaf(
