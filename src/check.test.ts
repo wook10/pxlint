@@ -707,6 +707,14 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual([missing.unmapped, paths(missing, 'note')], [[], ['1:3 layer']]);
   });
 
+  it('이유만 적어 건너뛴 상자는 직접 연결한 안쪽 레이어도 비교하지 않는다', async () => {
+    const design = page([box('1:3', 100, { children: [text('1:4', 0, 100)] })]);
+    const html = '<div data-figma-id="1:3"><p data-figma-id="1:4" style="color:#f00">Save</p></div>';
+    const result = await run(design, html, { '1:3': { skip: '나중에' } });
+    assert.deepEqual([paths(result, 'fail'), paths(result, 'note'), result.unmapped], [[], ['1:3 layer'], []]);
+    assert.ok(!result.layers.some(({ id }) => id === '1:4'));
+  });
+
   it('시안 JSON 옆에 저장된 그림을 읽는다', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'pxlint-'));
     t.after(() => rm(dir, { recursive: true }));
