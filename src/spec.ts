@@ -41,6 +41,10 @@ export interface StyleSpec {
     lineHeight?: number;
     letterSpacing?: number;
     color?: RGBA;
+    fontStyle?: string;
+    textDecoration?: string;
+    textCase?: string;
+    textShadow?: string;
   };
   /** CSS box-shadow처럼 위에 그려지는 것부터 */
   shadow?: Shadow[];

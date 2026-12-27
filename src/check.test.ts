@@ -187,6 +187,24 @@ describe('check', { concurrency: 4 }, () => {
     assert.ok(paths(await run(ellipse(120), html(120, '0')), 'unchecked').includes('1:2 radius'));
   });
 
+  it('시안에 없는 밑줄, 기울임, 대소문자 변환, 글자 그림자는 실패하고 filter는 미검사로 남긴다', async () => {
+    const design = page([text('1:2', 0, 0)]);
+    const found = async (body: string, status = 'fail') => paths(await run(design, body), status);
+    const label = (style: string, content = 'Save') => `<p data-figma-id="1:2" style="${style}">${content}</p>`;
+
+    const decorated = 'text-decoration:underline;font-style:italic;text-transform:uppercase;text-shadow:1px 1px #000';
+    assert.deepEqual(
+      (await found(label(decorated))).filter((path) => !path.includes('box.')),
+      ['fontStyle', 'textDecoration', 'textCase', 'textShadow'].map((key) => `1:2 typography.${key}`),
+    );
+    assert.deepEqual(await found(label('', '<a href="#" style="color:#000">Save</a>')), ['1:2 typography.textDecoration']);
+    assert.deepEqual(await found(`<div style="text-decoration:line-through">${label('')}</div>`), ['1:2 typography.textDecoration']);
+    // 모양이 그대로거나 시안에 적힌 글자가 되는 변환은 눈에 보이지 않는다.
+    assert.deepEqual(await found(label('text-transform:capitalize')), []);
+    assert.deepEqual(await found(label('text-transform:capitalize', 'save')), []);
+    assert.deepEqual(await found(`<div style="filter:blur(2px)">${label('')}</div>`, 'unchecked'), ['1:2 filter']);
+  });
+
   it('비교할 수 없는 화면 값은 미검사로 남긴다', async () => {
     const design = box('1:9', 0, { fills: [solid(0, 0, 0)], strokes: [solid(0, 0, 0)], strokeWeight: 1 });
     const result = await run(

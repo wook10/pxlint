@@ -272,6 +272,11 @@ function readText(node: FigmaNode, spec: StyleSpec, unsupported: Record<string, 
     fontWeight: style.fontWeight,
     lineHeight: style.lineHeightPx,
     letterSpacing: style.letterSpacing ?? 0,
+    // 장식이 있는 시안은 아래에서 미검사로 남겨 비교에서 빠진다.
+    fontStyle: 'normal',
+    textDecoration: 'none',
+    textCase: 'none',
+    textShadow: 'none',
   };
 
   const color = readPaint(node.fills);
@@ -309,7 +314,7 @@ function readEffects(node: FigmaNode, isCssBox: boolean, spec: StyleSpec, unsupp
   }
   if (shadows.length === 0) return;
   if (isCssBox) spec.shadow = shadows;
-  else unsupported.shadow = 'CSS 상자가 아닌 레이어의 그림자';
+  else unsupported[node.type === 'TEXT' ? 'typography.textShadow' : 'shadow'] = 'CSS 상자가 아닌 레이어의 그림자';
 }
 
 function visiblePaints(paints: FigmaPaint[] = []): FigmaPaint[] {

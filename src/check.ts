@@ -659,6 +659,7 @@ function toRenderedSpec(
   const { box, text, shadow, background, backdrop, hasBackgroundImage, opacity } = element;
   const unsupported: Record<string, string> = {};
   const spec: StyleSpec = { box, opacity, unsupported };
+  if (element.filter) unsupported.filter = `CSS filter(${element.filter})`;
 
   if (node.type === 'TEXT') {
     if (text) {
@@ -671,7 +672,11 @@ function toRenderedSpec(
     }
     const { fontSize, fontWeight, lineHeight, letterSpacing, color } = element;
     const fontFamily = renderedFont(design.typography?.fontFamily, element.fontFamily, fonts);
-    spec.typography = { fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, color };
+    const { fontStyle, textDecoration, textShadow, shown } = element;
+    // 화면에서 바꾼 대소문자가 시안에 적힌 글자와 같으면 똑같이 보인다.
+    const looksSame = shown.replace(/\s+/g, '') === node.characters?.replace(/\s+/g, '');
+    const textCase = looksSame ? 'none' : element.textCase;
+    spec.typography = { fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, color, fontStyle, textDecoration, textCase, textShadow };
     // 버튼처럼 상자와 글자가 한 요소면 배경과 테두리는 상자 레이어에서 비교한다.
     if (line.isShared) return spec;
   } else if (design.radius) {
