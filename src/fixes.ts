@@ -52,6 +52,7 @@ const CSS_NAMES: Record<string, string> = {
   'box.y': '세로 위치',
   gap: '앞 요소와의 간격',
   pixels: '그림',
+  'pixels.color': '아이콘 색',
   'fill.background': 'background-color',
   'typography.textCase': 'text-transform',
 };

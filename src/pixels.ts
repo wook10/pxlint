@@ -13,6 +13,8 @@ export interface PixelResult {
   /** 비교한 픽셀 수. 글자에 가려진 곳은 뺀다. */
   total: number;
   different: number;
+  /** 가장 어둡거나 밝은 색이 다른지. 모양이나 위치만 다르면 false다. */
+  recolored: boolean;
 }
 
 interface Input {
@@ -132,6 +134,8 @@ async function compareInPage({ design, rendered, regions, masks, tolerance, blen
         return value >= low - limit && value <= high + limit;
       });
 
+    // shortcut: 가장 어둡고 밝은 색만 맞춰 본다. 여러 색 아이콘의 중간색 변화까지 잡아야 하면 색 분포를 비교한다.
+    const extremes = [a, b].map(() => [0, 1, 2].map(() => ({ low: 255, high: 0 })));
     const result = { total: 0, different: 0 };
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -143,9 +147,19 @@ async function compareInPage({ design, rendered, regions, masks, tolerance, blen
         if (isMasked) continue;
         const pixel = (y + 1) * stride + x + 1;
         result.total++;
+        [a, b].forEach((image, i) =>
+          extremes[i]!.forEach((range, channel) => {
+            range.low = Math.min(range.low, image[pixel * 4 + channel]!);
+            range.high = Math.max(range.high, image[pixel * 4 + channel]!);
+          }),
+        );
         if (!isNear(a, b, pixel) || !isNear(b, a, pixel)) result.different++;
       }
     }
-    return [region.id, result];
+    const [before, after] = extremes;
+    const recolored = before!.some(
+      ({ low, high }, channel) => Math.abs(low - after![channel]!.low) > blendTolerance || Math.abs(high - after![channel]!.high) > blendTolerance,
+    );
+    return [region.id, { ...result, recolored }];
   });
 }

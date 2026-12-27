@@ -86,7 +86,7 @@ function renderScreen(screen: Screen, index: number): string {
 
 function renderFailure({ id, name, selector, isAutoLinked, origin, findings, boxes }: LayerResult, anchor: string, number: number, images: CheckResult['images']): string {
   const failed = findings.filter(({ status }) => status === 'fail');
-  const isPictureWrong = failed.some(({ path }) => path === 'pixels');
+  const isPictureWrong = failed.some(({ path }) => path.startsWith('pixels'));
   return `<article id="${anchor}"><h3><b>${number}</b> ${escape(name)} <small>${escape(id)} · <code>${escape(selector)}</code>${isAutoLinked ? ' · 자동 연결' : ''}</small></h3>
   <div class="scroll"><table><thead><tr><th>항목<th>시안<th>화면<th>차이</thead>
   <tbody>${failed.map((finding) => renderFinding(finding, origin)).join('')}</tbody></table></div>

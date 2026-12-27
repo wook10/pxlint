@@ -170,7 +170,15 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
       results = compared ?? new Map(regions.map(({ id }) => [id, '시안 그림의 크기가 시안과 다름']));
     }
     const pixels = layerPixels(regions, results, excluded);
-    const { layers, ...result } = compareTree(document, mapping, fonts, matches, pixels);
+    const recolored = new Set(
+      regions
+        .filter(({ id }) => {
+          const found = results.get(id)!;
+          return typeof found !== 'string' && found.recolored && pixelFinding(found).status === 'fail';
+        })
+        .map(({ layer }) => layer),
+    );
+    const { layers, ...result } = compareTree(document, mapping, fonts, matches, pixels, recolored);
     const found = await findExtras(page, cdp, { ...extraSearch(document, matches, mapping), reasons });
     return {
       ...result,
@@ -391,6 +399,7 @@ function compareTree(
   substitutes: Record<string, string>,
   matches: Map<string, Match>,
   pixels: Map<string, Finding>,
+  recolored: Set<string>,
 ): Compared {
   const rootCount = matches.get(root.id)?.elements.length ?? 0;
   if (rootCount !== 1) {
@@ -456,6 +465,8 @@ function compareTree(
       const findings = compareSpecs(design, rendered).findings.filter((finding) => !isRedundant(finding));
       // 칠이 이미지인 레이어는 칠 항목에서 이미 알렸다.
       if (pictureFinding && !skip?.pixels && !isPicture(node)) findings.push(pictureFinding);
+      // 모양이 달라 그림 비교를 건너뛰어도 색이 바뀐 것은 알아채야 한다.
+      if (skip?.pixels && !skip['pixels.color'] && recolored.has(node.id)) findings.push({ path: 'pixels.color', status: 'fail', reason: '아이콘 색이 다름' });
       if (node.type === 'TEXT' && element.text && !skip?.text) findings.push(textFinding(node, element));
       // 적어 둔 이유와 다른 차이가 생겨도 알아챌 수 있게, 건너뛴 값의 지금 차이를 이유 뒤에 붙인다.
       for (const finding of findings) {
