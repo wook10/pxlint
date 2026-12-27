@@ -119,6 +119,99 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(design, shifted), 'fail'), ['1:2 box.y']);
   });
 
+  it('시안에 없는 화면 요소는 확인 필요로 알리고, 배치용 상자는 알리지 않는다', async () => {
+    const design = page([text('1:2', 0, 0)]);
+    const label = '<div style="background:#fff"><p data-figma-id="1:2"><span>Save</span></p></div>';
+    const clean = await run(design, label);
+    assert.deepEqual([clean.extras, verdictOf(clean)], [[], 'pass']);
+
+    const button = '<div><button style="width:200px;height:80px;border:0;background:red"></button></div>';
+    const hidden = '<div style="display:none">x</div><span style="position:absolute;width:1px;height:1px;overflow:hidden">y</span>';
+    const found = await run(design, label + button + hidden);
+    assert.deepEqual(found.extras.map(({ width, height }) => [width, height]), [[200, 80]]);
+    assert.equal(verdictOf(found), 'review');
+    assert.match(renderReport(found), /시안에 없음/);
+  });
+
+  it('::before, ::after와 Shadow DOM 안에서도 시안에 없는 요소를 찾는다', async () => {
+    const design = page([text('1:2', 0, 0)]);
+    const label = '<p data-figma-id="1:2">Save</p>';
+    const pseudo = `<style>.dot { height: 30px } .dot::before { content: ""; display: block; width: 24px; height: 12px; background: red }
+      .dot::after { content: ""; display: block; width: 9px; height: 9px } p::after { content: "" }</style><div class="dot"></div>`;
+    const shadow = `<x-card><template shadowrootmode="open"><section><slot></slot><b style="display:block;width:50px;height:20px;background:red"></b></section></template>
+      ${label}</x-card>`;
+    const [inPseudo, inShadow] = await Promise.all([run(design, label + pseudo), run(design, shadow)]);
+    assert.deepEqual(inPseudo.extras.map(({ width, height }) => [width, height]), [[24, 12]]);
+    assert.match(inPseudo.extras[0]!.selector, /::before$/);
+    assert.deepEqual(inShadow.extras.map(({ width, height }) => [width, height]), [[50, 20]]);
+
+    const skipped = await check({ url: urlOf(label + pseudo), document: design, viewport, extras: { [inPseudo.extras[0]!.selector]: '장식' } });
+    assert.deepEqual([skipped.extras, skipped.skippedExtras.map(({ reason }) => reason), verdictOf(skipped)], [[], ['장식'], 'pass']);
+    const skippedShadow = await check({ url: urlOf(shadow), document: design, viewport, extras: { [inShadow.extras[0]!.selector]: '장식' } });
+    assert.deepEqual([skippedShadow.extras, verdictOf(skippedShadow)], [[], 'pass']);
+  });
+
+  it('연결한 요소의 둘레와 안쪽에 더한 것도 찾는다', async () => {
+    const design = page([text('1:2', 0, 0)]);
+    const label = '<p data-figma-id="1:2" style="width:40px">Save</p>';
+    const found = async (body: string) => (await run(design, body)).extras.map(({ text, width, height }) => [text, width, height]);
+    const red = (style: string, content = '') => `<div style="${style};background:red">${content}</div>`;
+    assert.deepEqual(await found(red('width:200px;height:80px', label)), [['Save', 200, 80]]);
+    assert.deepEqual(await found('<p data-figma-id="1:2">Save<i style="display:inline-block;width:9px;height:9px;background:red"></i></p>'), [['', 9, 9]]);
+    const after = '<style>p::after { content: ""; display: block; width: 14px; height: 6px; background: red }</style>';
+    assert.deepEqual(await found(after + label), [['', 14, 6]]);
+    assert.deepEqual((await found(`${label}<br><br>직접 쓴 글자`)).map(([text]) => text), ['직접 쓴 글자']);
+    assert.deepEqual(await found(`${label}<div style="width:50px;height:20px;outline:2px solid red"></div>`), [['', 50, 20]]);
+    assert.equal((await found(`${label}<progress></progress>`)).length, 1);
+    const escaped = `<div style="overflow:hidden;height:0">${red('position:absolute;top:90px;width:30px;height:20px')}</div>`;
+    assert.deepEqual(await found(label + escaped), [['', 30, 20]]);
+  });
+
+  it('그려지지 않는 가상 요소가 있어도 멈추지 않고, counter와 display: contents의 가상 요소를 찾는다', async () => {
+    const design = page([text('1:2', 0, 0), box('1:3', 40)]);
+    const body = (style: string, more = '') => `<style>${style}</style><p data-figma-id="1:2">Save</p>
+      <input data-figma-id="1:3" style="position:absolute;top:40px;width:100px;height:40px;border:0">${more}`;
+    const drawn = 'content: ""; display: block; width: 9px; height: 9px; background: red';
+    assert.deepEqual((await run(design, body(`input::after, br::after { ${drawn} }`, '<br>'))).extras, []);
+    const counted = await run(design, body('ol { counter-reset: n } ol::before { content: counter(n) }', '<ol style="position:absolute;top:150px;padding:0"></ol>'));
+    assert.match(counted.extras[0]!.selector, /^body.*ol:nth-child\(\d\)::before$/);
+    const contents = await run(design, body(`.c { display: contents } .c::before { ${drawn} }`, '<div style="position:absolute;top:150px"><div class="c"></div></div>'));
+    assert.deepEqual(contents.extras.map(({ width }) => width), [9]);
+    const shadow = await run(design, body('', '<x-a style="position:absolute;top:150px"><template shadowrootmode="open">그림자 글자</template></x-a>'));
+    assert.deepEqual(shadow.extras.map((extra) => extra.text), ['그림자 글자']);
+  });
+
+  it('눈에 보이지 않는 요소와 개발 서버의 배지는 알리지 않고, 맞는 요소가 없는 extras는 표시한다', async () => {
+    const design = page([text('1:2', 0, 0)]);
+    const at = 'position:absolute;top:100px;width:50px;height:20px';
+    const hidden = [
+      `<div style="${at};box-shadow:0 0 #0000, 0 0 0 0 #000"></div>`,
+      `<div style="${at};background:red;clip-path:inset(100%)"></div>`,
+      `<div style="${at};color:transparent">투명</div>`,
+      `<div style="${at};background:red"></div><div style="${at};background:#fff"></div>`,
+      `<nextjs-portal><div style="${at};background:red"></div></nextjs-portal>`,
+    ];
+    const label = '<p data-figma-id="1:2">Save</p>';
+    assert.deepEqual((await run(design, label + hidden.join(''))).extras, []);
+    const result = await check({ url: urlOf(label), document: design, viewport, extras: { '.gone': '장식' } });
+    assert.match(renderReport(result), /\.gone: 장식 \(맞는 요소가 화면에 없음\)/);
+    assert.equal(verdictOf(result), 'pass');
+  });
+
+  it('접혀서 보이지 않는 요소와, 내용이나 자리가 조금 달라 연결되지 않은 요소는 시안에 없다고 하지 않는다', async () => {
+    const back: FigmaNode = { ...box('1:5', 60), ...rect(0, 60, 40, 40), children: [{ ...box('1:6', 0), ...rect(12, 72, 16, 16), type: 'VECTOR', fills: [solid(0, 0, 0)] }] };
+    const design = page([text('1:2', 0, 0), text('1:3', 0, 30), back, { ...box('1:4', 120), ...rect(0, 120, 400, 1), fills: [solid(200, 200, 200)] }]);
+    const body = `<p data-figma-id="1:2">Save</p><div style="height:0;overflow:hidden"><p>접힌 메뉴</p></div>
+      <p style="position:absolute;top:34px;width:100%">Saved 7</p>
+      <svg style="position:absolute;top:70px;left:10px" width="20" height="20"><path d="M0 0h20v20z"/></svg>
+      <hr style="position:absolute;top:121px;width:100%;border:0;height:1px;background:#ccc">`;
+    // 자동 연결이 아니라 비슷한 자리로 찾는지 보려고, 시안의 레이어를 화면에 없는 셀렉터에 연결한다.
+    const mapping = Object.fromEntries(['1:3', '1:4', '1:5', '1:6'].map((id) => [id, '.none']));
+    assert.deepEqual((await run(design, body, mapping)).extras, []);
+    const more = '<p style="position:absolute;top:200px">New</p><p style="position:absolute;top:500px">Below</p><p style="position:absolute;left:-999px">Away</p>';
+    assert.deepEqual((await run(design, body + more, mapping)).extras.map((extra) => extra.text), ['New', 'Below']);
+  });
+
   it('반올림된 글자 상자 때문에 명세대로 만든 화면을 실패시키지 않는다', async () => {
     const column = (id: string, y: number): FigmaNode => ({
       ...box(id, y, { layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }),
@@ -757,6 +850,9 @@ describe('check', { concurrency: 4 }, () => {
     await writeFile(snapshot, JSON.stringify({ document: page([]) }));
     await writeFile(map, JSON.stringify({ '1:2': { selecter: 'p' } }));
     await assert.rejects(checkFiles({ url: urlOf(''), snapshot, map }), /형식이 맞지 않습니다[^]*selecter[^]*1:2/);
+    await writeFile(map, JSON.stringify({ extras: { '.new': '일부러 넣음' } }));
+    const { extras, skippedExtras } = await checkFiles({ url: urlOf('<p class="new">New</p>'), snapshot, map });
+    assert.deepEqual([extras, skippedExtras], [[], [{ selector: '.new', reason: '일부러 넣음', count: 1 }]]);
   });
 
   it('화면이 계속 바뀌는 중에 쟀으면 결과에 표시한다', async () => {

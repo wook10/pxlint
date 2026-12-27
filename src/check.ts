@@ -5,6 +5,7 @@ import { chromium, type CDPSession, type Page } from 'playwright';
 
 import { compareSpecs, DEFAULT_TOLERANCE, isSameColor, type Finding, type Status } from './compare.ts';
 import { loadMapping, type CheckInput } from './config.ts';
+import { findExtras, type Area, type Extra, type ExtraResult, type ExtraSearch, type Linked } from './extras.ts';
 import { designRect, hasLineHeight, isDrawn, isGraphic, isHugText, isIntrinsicLineHeight, isPicture, isSingleLine, textRounding, toStyleSpec, type FigmaNode } from './figma.ts';
 import { linkLayers } from './link.ts';
 import { forceStates, markTexts, measure, settle, usedFonts, type Measured, type Rect, type UsedFont, type WebFont } from './measure.ts';
@@ -40,6 +41,10 @@ export interface CheckResult {
   unmapped: { id: string; name: string }[];
   /** 연결되지 않은 빈 묶음의 수 */
   unmappedOther: number;
+  /** 화면에는 보이는데 시안에 없는 요소 */
+  extras: Extra[];
+  /** 시안에 없지만 매핑 파일에 이유를 적어 둔 요소 */
+  skippedExtras: ExtraResult['skippedExtras'];
   /** 화면이 제한 시간까지 계속 바뀌어 바뀌는 중에 쟀는지 */
   isStillChanging: boolean;
   /** 화면을 찍은 PNG와 저장된 시안 PNG */
@@ -49,9 +54,9 @@ export interface CheckResult {
 /** review는 틀린 값은 없지만 비교하지 못한 것이 남아 있다는 뜻이다. */
 export type Verdict = 'pass' | 'review' | 'fail';
 
-export function verdictOf({ counts, unmapped }: CheckResult): Verdict {
+export function verdictOf({ counts, unmapped, extras }: CheckResult): Verdict {
   if (counts.fail > 0) return 'fail';
-  return counts.unchecked > 0 || unmapped.length > 0 ? 'review' : 'pass';
+  return counts.unchecked > 0 || unmapped.length > 0 || extras.length > 0 ? 'review' : 'pass';
 }
 
 export interface CheckOptions {
@@ -59,6 +64,8 @@ export interface CheckOptions {
   document: FigmaNode;
   viewport: { width: number; height: number };
   mapping?: Mapping;
+  /** 시안에 없지만 일부러 넣은 요소의 셀렉터 → 이유 */
+  extras?: Record<string, string>;
   /** 시안 글꼴 → 화면에서 일부러 대신 쓰는 글꼴 */
   fonts?: Record<string, string>;
   /** 시안 전체를 1배로 그린 PNG. 없으면 아이콘은 미검사로 남긴다. */
@@ -101,17 +108,17 @@ export async function checkFiles({ snapshot, map, ...options }: CheckInput): Pro
   const absent = [snapshot, map].find((path) => path !== undefined && !existsSync(path));
   if (absent) throw new Error(`파일이 없습니다: ${absent}`);
   const { document } = await readSnapshot(snapshot);
-  const mapping = map ? await loadMapping(map) : {};
+  const { mapping, extras } = map ? await loadMapping(map) : {};
   const size = options.viewport ?? document.absoluteBoundingBox;
   if (!size) throw new Error('시안 크기를 알 수 없습니다. 브라우저 크기(viewport)를 정해 주세요');
   const viewport = { width: Math.round(size.width), height: Math.round(size.height) };
   const imagePath = imagePathOf(snapshot);
   const image = existsSync(imagePath) ? await readFile(imagePath) : undefined;
-  return check({ ...options, document, mapping, viewport, image });
+  return check({ ...options, document, mapping, extras, viewport, image });
 }
 
 export async function check(options: CheckOptions): Promise<CheckResult> {
-  const { url, document, viewport, mapping: written = {}, fonts = {}, image, hover, focus } = options;
+  const { url, document, viewport, mapping: written = {}, extras: reasons = {}, fonts = {}, image, hover, focus } = options;
   const nodes = drawnNodes(document);
   const known = new Set(nodes.map(({ id }) => id));
   const unknown = Object.keys(written).filter((id) => !known.has(id));
@@ -163,8 +170,10 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
     }
     const pixels = layerPixels(regions, results, excluded);
     const { layers, ...result } = compareTree(document, mapping, fonts, matches, pixels);
+    const found = await findExtras(page, cdp, { ...extraSearch(document, matches, mapping), reasons });
     return {
       ...result,
+      ...found,
       unmapped: [...result.unmapped, ...hidden.map(({ id, name }) => ({ id, name }))],
       layers: layers.map((layer) => ({ ...layer, isAutoLinked: layer.id in autoLinks })),
       isStillChanging,
@@ -231,6 +240,15 @@ async function measureNodes(
   return matches;
 }
 
+function isMatched({ id }: FigmaNode, matches: Map<string, Match>): boolean {
+  return matches.get(id)?.elements.length === 1;
+}
+
+/** 글자 없이 도형으로만 그린 레이어인지 */
+function isDrawing(node: FigmaNode, matches: Map<string, Match>): boolean {
+  return !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches));
+}
+
 function holdsUnmatchedGraphic(node: FigmaNode, matches: Map<string, Match>): boolean {
   return (node.children ?? []).some(
     (child) =>
@@ -250,8 +268,7 @@ function pixelRegions(
   matches: Map<string, Match>,
   mapping: Mapping,
 ): { regions: (Region & { layer: string })[]; excluded: string[]; hidden: FigmaNode[] } {
-  const isMatched = ({ id }: FigmaNode) => matches.get(id)?.elements.length === 1;
-  const drawings = drawnNodes(root).filter((node) => isMatched(node) && !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches)));
+  const drawings = drawnNodes(root).filter((node) => isMatched(node, matches) && isDrawing(node, matches));
   const isSkipped = ({ id }: FigmaNode) => typeof entryOf(mapping, id).skip === 'string';
   const skippedIds = new Set(drawnNodes(root).filter(isSkipped).flatMap(drawnNodes).map(({ id }) => id));
   const hidden: FigmaNode[] = [];
@@ -261,9 +278,9 @@ function pixelRegions(
     if (!element || !design || skippedIds.has(node.id)) return [];
     const pictures = drawnNodes(node).filter(isPicture);
     const areas = pictures.length === 0 ? [design] : [];
-    const icons = unmatchedIcons(node, (child) => isMatched(child) || isSkipped(child));
+    const icons = unmatchedIcons(node, (child) => isMatched(child, matches) || isSkipped(child));
     for (const { owner, shapes } of icons) {
-      const area = unionOf(shapes.flatMap((shape) => paintedRect(shape, root) ?? []));
+      const area = iconRect(shapes, root);
       if (!area) continue;
       if (!pictures.some((picture) => overlaps(area, designRect(picture, root)))) areas.push(area);
       else if (!entryOf(mapping, node.id).skip) hidden.push(owner);
@@ -276,6 +293,31 @@ function pixelRegions(
     }));
   });
   return { regions, excluded: drawings.filter((node) => drawnNodes(node).some(isPicture)).map(({ id }) => id), hidden };
+}
+
+/** 시안에 없는 요소를 찾을 때, 시안에 있는 것으로 볼 요소와 자리 */
+function extraSearch(root: FigmaNode, matches: Map<string, Match>, mapping: Mapping): Omit<ExtraSearch, 'reasons'> {
+  const linked: Linked[] = [];
+  const areas: Area[] = [];
+  for (const node of drawnNodes(root)) {
+    const { elements = [] } = matches.get(node.id) ?? {};
+    const design = designRect(node, root);
+    if (!design) continue;
+    const isSkipped = typeof entryOf(mapping, node.id).skip === 'string';
+    const isPictureLike = isDrawing(node, matches);
+    // 시안 전체가 도형뿐이어도 그 안에 더 그린 요소는 찾아야 한다.
+    const covers = isSkipped || (node !== root && isPictureLike) ? 'whole' : node.type === 'TEXT' ? 'text' : 'nothing';
+    linked.push(...elements.map(({ key }) => ({ key, design, covers }) as const));
+    if (elements.length > 0) continue;
+    const kind = isSkipped ? 'whole' : node.type === 'TEXT' ? 'text' : isPictureLike ? 'graphic' : 'box';
+    if (kind !== 'box' || isVisibleContent(node, toStyleSpec(node, root))) areas.push({ ...paintedRect(node, root)!, kind });
+  }
+  for (const { shapes } of unmatchedIcons(root, (node) => isMatched(node, matches))) {
+    const area = iconRect(shapes, root);
+    if (area) areas.push({ ...area, kind: 'graphic' });
+  }
+  const [element] = matches.get(root.id)!.elements;
+  return { root: element!.key, linked, areas };
 }
 
 /** 연결되지 않은 도형을 아이콘별로 묶는다. 같은 부모에 든 도형이 아이콘 하나다. */
@@ -292,6 +334,10 @@ function paintedRect(node: FigmaNode, root: FigmaNode): Rect | undefined {
   const rect = designRect(node, root);
   const line = node.strokes?.length ? Math.ceil(node.strokeWeight ?? 0) : 0;
   return rect && { x: rect.x - line, y: rect.y - line, width: rect.width + line * 2, height: rect.height + line * 2 };
+}
+
+function iconRect(shapes: FigmaNode[], root: FigmaNode): Rect | undefined {
+  return unionOf(shapes.flatMap((shape) => paintedRect(shape, root) ?? []));
 }
 
 function unionOf(rects: Rect[]): Rect | undefined {
@@ -336,7 +382,7 @@ function pixelFinding(result: PixelResult | string): Finding {
   return { path, status: 'fail', reason: `그림이 ${((different / total) * 100).toFixed(1)}% 다름` };
 }
 
-type Compared = Omit<CheckResult, 'images' | 'isStillChanging' | 'layers'> & { layers: Omit<LayerResult, 'isAutoLinked'>[] };
+type Compared = Omit<CheckResult, keyof ExtraResult | 'images' | 'isStillChanging' | 'layers'> & { layers: Omit<LayerResult, 'isAutoLinked'>[] };
 
 function compareTree(
   root: FigmaNode,
@@ -416,10 +462,10 @@ function compareTree(
           : `셀렉터와 맞는 요소가 없음: ${mapped}`;
       result.layers.push({ ...layer, findings: [{ path: 'selector', status: 'fail', reason }] });
     } else if (covered !== 'all') {
-      const isDrawing = !hasText(node) && (isGraphic(node) || holdsUnmatchedGraphic(node, matches));
-      if (isDrawing) coversChildren = 'all';
-      if (isDrawing ? covered !== 'graphics' : isVisibleContent(node, design)) result.unmapped.push({ id: node.id, name: node.name });
-      else if (!isDrawing) result.unmappedOther++;
+      const isPictureLike = isDrawing(node, matches);
+      if (isPictureLike) coversChildren = 'all';
+      if (isPictureLike ? covered !== 'graphics' : isVisibleContent(node, design)) result.unmapped.push({ id: node.id, name: node.name });
+      else if (!isPictureLike) result.unmappedOther++;
     }
 
     let previousChild: Placed | undefined;

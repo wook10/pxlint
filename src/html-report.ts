@@ -2,7 +2,7 @@ import { verdictOf, type CheckResult, type LayerResult, type Verdict } from './c
 import type { Finding, Status } from './compare.ts';
 import type { Rect } from './measure.ts';
 import { pngSize } from './pixels.ts';
-import { countAutoLinked, findingsWith, format, ORIGIN_PATHS, STILL_CHANGING, VERDICTS } from './report.ts';
+import { countAutoLinked, describeExtra, describeSkipped, findingsWith, format, ORIGIN_PATHS, STILL_CHANGING, VERDICTS } from './report.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export interface Screen {
@@ -50,7 +50,7 @@ function renderScreen(screen: Screen, index: number): string {
     return `<section id="s${index}">${heading}<p>검사하지 못함. ${escape(outcome)}</p></section>`;
   }
 
-  const { counts, layers, unmapped, unmappedOther, images } = outcome;
+  const { counts, layers, unmapped, unmappedOther, extras, skippedExtras, images } = outcome;
   const failures = layers.filter(({ findings }) => findings.some(({ status }) => status === 'fail'));
   const reasons = (wanted: Status) =>
     findingsWith(layers, wanted).map(({ id, name, path, reason }) => `<li>${escape(`${name} (${id}) ${path}: ${reason}`)}</li>`);
@@ -71,13 +71,15 @@ function renderScreen(screen: Screen, index: number): string {
   const variables = [variable('rendered', images.rendered), ...(images.design ? [variable('design', images.design)] : [])];
 
   return `<section id="s${index}" style="${variables.join(';')}">${heading}
-  <p>통과 ${counts.pass} · 실패 ${counts.fail} · 미검사 ${counts.unchecked} · 참고 ${counts.note} · 자동 연결 ${countAutoLinked(outcome)} · 연결 안 된 레이어 ${unmapped.length} (빈 묶음 ${unmappedOther})</p>
+  <p>통과 ${counts.pass} · 실패 ${counts.fail} · 미검사 ${counts.unchecked} · 참고 ${counts.note} · 자동 연결 ${countAutoLinked(outcome)} · 연결 안 된 레이어 ${unmapped.length} (빈 묶음 ${unmappedOther}) · 시안에 없는 요소 ${extras.length}</p>
   ${outcome.isStillChanging ? `<p>주의: ${STILL_CHANGING}</p>` : ''}
   <div class="pictures">${picture('design', '시안')}${picture('rendered', '화면')}</div>
   ${images.design ? '' : '<p><small>저장된 시안 그림이 없어 화면만 보여줍니다.</small></p>'}
   ${failures.map((layer, i) => renderFailure(layer, `s${index}-${i}`, i + 1, images)).join('\n')}
   ${foldable('미검사 (직접 확인해야 함)', reasons('unchecked'))}
   ${foldable('연결 안 됨 (직접 확인해야 함)', unmapped.map(({ id, name }) => `<li>${escape(`${name} (${id})`)}</li>`))}
+  ${foldable('시안에 없음 (직접 확인해야 함)', extras.map((extra) => `<li>${escape(describeExtra(extra))}</li>`))}
+  ${foldable('시안에 없지만 매핑 파일에 이유를 적은 요소', skippedExtras.map((skipped) => `<li>${escape(describeSkipped(skipped))}</li>`))}
   ${foldable('참고 (이유가 있어 비교하지 않음)', reasons('note'))}
 </section>`;
 }

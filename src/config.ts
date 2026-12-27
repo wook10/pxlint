@@ -18,7 +18,7 @@ export const checkInput = z.strictObject({
     .strictObject({ width: z.int().positive(), height: z.int().positive() })
     .optional()
     .describe('브라우저 크기. 기본값은 시안 크기이고, 시안이 화면의 일부면 전체 화면 크기를 넣는다'),
-  map: z.string().optional().describe('레이어 ID와 셀렉터를 짝지은 JSON 파일의 경로'),
+  map: z.string().optional().describe('레이어 ID와 셀렉터를 짝지은 JSON 파일의 경로. 시안에 없지만 일부러 넣은 요소는 "extras": {"셀렉터": "이유"}로 적는다'),
   fonts: z
     .record(z.string(), z.string())
     .optional()
@@ -28,19 +28,24 @@ export const checkInput = z.strictObject({
 });
 export type CheckInput = z.infer<typeof checkInput>;
 
-const mappingInput = z.record(
-  z.string(),
-  z.preprocess(
-    (entry) => (typeof entry === 'string' ? { selector: entry } : entry),
-    z.strictObject({
-      selector: z.string().optional(),
-      skip: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
-    }),
-  ),
-);
+const mapInput = z
+  .object({
+    /** 시안에 없지만 일부러 넣은 요소의 셀렉터 → 이유. 나머지 키는 모두 레이어 ID다. */
+    extras: z.record(z.string(), z.string()).optional(),
+  })
+  .catchall(
+    z.preprocess(
+      (entry) => (typeof entry === 'string' ? { selector: entry } : entry),
+      z.strictObject({
+        selector: z.string().optional(),
+        skip: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+      }),
+    ),
+  )
+  .transform(({ extras, ...mapping }) => ({ extras, mapping }));
 
-export async function loadMapping(path: string): Promise<z.infer<typeof mappingInput>> {
-  const parsed = mappingInput.safeParse(JSON.parse(await readFile(path, 'utf8')));
+export async function loadMapping(path: string): Promise<z.infer<typeof mapInput>> {
+  const parsed = mapInput.safeParse(JSON.parse(await readFile(path, 'utf8')));
   if (!parsed.success) throw new Error(`${path}의 형식이 맞지 않습니다\n${z.prettifyError(parsed.error)}`);
   return parsed.data;
 }

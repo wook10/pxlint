@@ -1,5 +1,6 @@
 import { verdictOf, type CheckResult, type LayerResult, type Verdict } from './check.ts';
 import type { Finding, Status } from './compare.ts';
+import type { Extra, ExtraResult } from './extras.ts';
 import { formatColor, isRGBA, type Leaf } from './spec.ts';
 
 export const VERDICTS: Record<Verdict, string> = { pass: '통과', review: '확인 필요', fail: '실패' };
@@ -15,7 +16,7 @@ export function findingsWith(layers: LayerResult[], wanted: Status) {
 }
 
 export function renderReport(result: CheckResult): string {
-  const { counts, layers, unmapped, unmappedOther } = result;
+  const { counts, layers, unmapped, unmappedOther, extras, skippedExtras } = result;
   const lines: string[] = [];
   if (result.isStillChanging) lines.push(`주의: ${STILL_CHANGING}`, '');
 
@@ -38,17 +39,28 @@ export function renderReport(result: CheckResult): string {
     if (found.length > 0) lines.push(title, ...found);
   };
   list('참고 (이유가 있어 비교하지 않음)', 'note');
+  if (skippedExtras.length > 0) lines.push('시안에 없지만 매핑 파일에 이유를 적은 요소', ...skippedExtras.map((skipped) => `  ${describeSkipped(skipped)}`));
   list('미검사 (직접 확인해야 함)', 'unchecked');
 
   if (unmapped.length > 0) {
     lines.push('연결 안 됨 (직접 확인해야 함)', ...unmapped.map(({ id, name }) => `  ${name} (${id})`));
   }
 
+  if (extras.length > 0) lines.push('시안에 없음 (직접 확인해야 함)', ...extras.map((extra) => `  ${describeExtra(extra)}`));
+
   lines.push(
     `${VERDICTS[verdictOf(result)]}: 통과 ${counts.pass}, 실패 ${counts.fail}, 미검사 ${counts.unchecked}, 참고 ${counts.note}, ` +
-      `자동 연결 ${countAutoLinked(result)}, 연결 안 된 레이어 ${unmapped.length} (빈 묶음 ${unmappedOther})`,
+      `자동 연결 ${countAutoLinked(result)}, 연결 안 된 레이어 ${unmapped.length} (빈 묶음 ${unmappedOther}), 시안에 없는 요소 ${extras.length}`,
   );
   return lines.join('\n');
+}
+
+export function describeExtra({ selector, text, width, height }: Extra): string {
+  return `${selector} (${width}×${height})${text ? ` ${JSON.stringify(text)}` : ''}`;
+}
+
+export function describeSkipped({ selector, reason, count }: ExtraResult['skippedExtras'][number]): string {
+  return `${selector}: ${reason}${count === 0 ? ' (맞는 요소가 화면에 없음)' : ''}`;
 }
 
 export function countAutoLinked({ layers }: CheckResult): number {
