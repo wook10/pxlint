@@ -4,9 +4,15 @@
 
 ## AI로 설치하기
 
-Claude Code처럼 명령을 실행할 수 있는 AI가 있다면 설치를 맡길 수 있습니다. 화면을 만드는 프로젝트 폴더에서 이렇게 요청합니다. Node.js 22.18 이상이 필요합니다.
+Claude Code, Codex, Cursor처럼 명령을 실행할 수 있는 AI가 있다면 설치를 맡길 수 있습니다. 화면을 만드는 프로젝트 폴더에서 이렇게 요청합니다. Node.js 22.18 이상이 필요합니다.
 
 > @wook10-dev/pxlint를 이 프로젝트의 패키지 매니저로 개발 의존성에 설치하고 Chromium도 설치해 줘. `claude mcp add pxlint -- node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`로 MCP 서버를 등록하고, `.gitignore`에 `.env`와 `pxlint/`를 추가해 줘. `.env`는 열지 마.
+
+Claude Code가 아니라면 등록 명령 대신 이렇게 요청합니다.
+
+> @wook10-dev/pxlint를 이 프로젝트의 패키지 매니저로 개발 의존성에 설치하고 Chromium도 설치해 줘. `node node_modules/@wook10-dev/pxlint/dist/cli.js mcp`를 이 도구의 방식에 맞게 stdio MCP 서버로 등록하고, `.gitignore`에 `.env`와 `pxlint/`를 추가해 줘. `.env`는 열지 마.
+
+MCP 서버는 실행된 폴더의 `.env`를 읽고 그 폴더의 `pxlint/`에 시안을 저장합니다. 토큰이 없다고 나오면 프로젝트 폴더에서 실행되도록 등록됐는지 확인하세요. MCP를 지원하지 않는 AI라면 [명령어](#사용법)를 직접 실행하게 하면 됩니다.
 
 토큰만 직접 넣습니다. 피그마에서 `file_content:read` 권한이 있는 토큰을 만들어, 프로젝트 폴더의 `.env`에 한 줄을 적습니다. **토큰은 AI와의 대화에 붙여넣지 마세요.**
 
