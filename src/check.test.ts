@@ -678,6 +678,18 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(await failures(1), ['1:2 pixels']);
   });
 
+  it('남는 자리를 채우는 빈 상자 뒤의 레이어는 밀리면 실패하고, 앞 상자가 커진 것만으로는 실패하지 않는다', async () => {
+    const painted = (id: string, y: number) => ({ ...box(id, y, { fills: [solid(0, 0, 0)] }), ...rect(0, y, 100, 40) });
+    const spacer = { ...box('1:4', 40, { layoutSizingVertical: 'FILL' }), ...rect(0, 40, 100, 120) };
+    const card = box('1:2', 0, { layoutMode: 'VERTICAL', fills: [solid(238, 238, 238)], children: [painted('1:3', 0), spacer, painted('1:5', 160)] });
+    const design = page([{ ...card, ...rect(0, 0, 100, 200) }]);
+    const html = (first: number, bottom: number) => `<div data-figma-id="1:2" style="display:flex;flex-direction:column;width:100px;height:200px;background:#eee;padding-bottom:${bottom}px">
+      <div data-figma-id="1:3" style="height:${first}px;background:#000"></div><div data-figma-id="1:4" style="flex:1"></div><div data-figma-id="1:5" style="height:40px;background:#000"></div></div>`;
+    assert.deepEqual(paths(await run(design, html(40, 0)), 'fail'), []);
+    assert.deepEqual(paths(await run(design, html(40, 12)), 'fail'), ['1:5 box.y']);
+    assert.deepEqual(paths(await run(design, html(44, 0)), 'fail'), ['1:3 box.height']);
+  });
+
   it('CSS로 그린 아이콘은 그림으로만 비교한다', async () => {
     const ring = { ...box('1:3', 0, { type: 'ELLIPSE', strokes: [solid(160, 160, 170)], strokeWeight: 1 }), ...rect(0, 0, 20, 20) };
     const design = page([{ ...box('1:2', 0, { fills: [solid(255, 255, 255)], children: [ring] }), ...rect(0, 0, 20, 20) }]);

@@ -472,7 +472,10 @@ function compareTree(
     for (const child of (node.children ?? []).filter(isDrawn)) {
       const isInFlow = child.layoutPositioning !== 'ABSOLUTE';
       const placedChild = visit(child, design.opacity, node, placed ?? ancestor, isInFlow ? previousChild : undefined, coversChildren);
-      if (isInFlow) previousChild = placedChild;
+      // 남는 자리를 채우는 빈 상자는 밀린 만큼 늘어나므로, 그 뒤는 간격이 아니라 부모 안의 위치로 비교한다.
+      const sizing = node.layoutMode === 'HORIZONTAL' ? child.layoutSizingHorizontal : child.layoutSizingVertical;
+      const isStretchedSpace = sizing === 'FILL' && layers.get(child.id)!.match?.isInvisible && visibleInside(child, layers, mapping).length === 0;
+      if (isInFlow) previousChild = isStretchedSpace ? undefined : placedChild;
     }
     return placed;
   };
