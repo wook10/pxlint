@@ -402,7 +402,7 @@ function readLayer(
   const isCentered = node.type === 'TEXT' && centerLine(node, design, rendered, element);
   const designBox = design.box as Rect | undefined;
   const renderedBox = rendered.box as Rect | undefined;
-  const lineError = hasLineHeight(node) ? element.textError + (isCentered ? textRounding(node) / 2 : 0) : 0;
+  const lineError = hasLineHeight(node) || node.style?.textAlignVertical ? element.textError + (isCentered ? textRounding(node) / 2 : 0) : 0;
   const error = node.type === 'TEXT' ? Math.max(lineError, isOnBaseline(node, root) ? BASELINE_ROUNDING : 0) : 0;
   const placed = designBox && renderedBox && { node, design: designBox, rendered: renderedBox, error, hidesWidth, isHolder: false };
   const isTransparent = isInvisible && (isPaintedElsewhere || isUnpainted(element));
@@ -663,8 +663,7 @@ function toRenderedSpec(
   if (node.type === 'TEXT') {
     if (text) {
       const across = placeAcross(node, design, element, text, line);
-      const down = hasLineHeight(node) ? text : box;
-      spec.box = { x: across.x, width: across.width, y: down.y, height: down.height };
+      spec.box = { x: across.x, width: across.width, ...placeDown(node, element, text) };
     } else {
       spec.box = undefined;
       unsupported.box = '화면에서 글자를 찾을 수 없음';
@@ -746,6 +745,17 @@ function placeAcross(
   // 시안의 글자 칸이 글자에 딱 맞으면 다음 레이어까지의 간격도 글자 끝에서 잰다.
   const isSnug = hugsLine && Math.abs(text.width - width) <= DEFAULT_TOLERANCE.hugTextWidth;
   return { x, width: isSnug ? text.width : width };
+}
+
+/** 글자가 놓인 세로 위치. 높이가 정해진 글자 칸은 시안의 정렬대로 글자를 놓았을 때 칸이 있을 자리로 바꾼다. */
+function placeDown(node: FigmaNode, { box, padding, clips }: Measured, text: Rect): Pick<Rect, 'y' | 'height'> {
+  if (hasLineHeight(node)) return { y: text.y, height: text.height };
+  // 정렬을 읽기 전에 저장한 시안은 상자로 비교한다.
+  const align = node.style?.textAlignVertical;
+  if (!align) return { y: box.y, height: box.height };
+  const end = clips ? Math.min(text.y + text.height, box.y + box.height - padding.bottom) : text.y + text.height;
+  const shift = { CENTER: 0.5, BOTTOM: 1 }[align] ?? 0;
+  return { y: text.y + (end - text.y - box.height) * shift, height: box.height };
 }
 
 /** 포커스 링처럼 outline만 있으면 테두리로 비교한다. */

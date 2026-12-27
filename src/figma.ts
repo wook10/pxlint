@@ -34,6 +34,7 @@ interface FigmaTextStyle {
   textDecoration?: string;
   textAutoResize?: string;
   textAlignHorizontal?: string;
+  textAlignVertical?: string;
   fills?: FigmaPaint[];
 }
 

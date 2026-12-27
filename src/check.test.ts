@@ -565,6 +565,22 @@ describe('check', { concurrency: 4 }, () => {
     }
   });
 
+  it('높이가 정해진 글자는 시안의 세로 정렬대로 놓였는지 비교한다', async () => {
+    const width = Math.ceil(textWidth);
+    const aligned = (textAlignVertical: string): FigmaNode => ({
+      ...text('1:2', 0, 0),
+      ...rect(0, 0, width, 48),
+      layoutSizingVertical: 'FIXED',
+      style: { ...text('', 0, 0).style, textAlignVertical, textAutoResize: 'NONE' },
+    });
+    const html = (align: string) => `<p data-figma-id="1:2" style="display:flex;flex-direction:column;justify-content:${align};width:${width}px;height:48px">Save</p>`;
+    for (const [figma, css] of [['TOP', 'start'], ['CENTER', 'center'], ['BOTTOM', 'end']] as const) {
+      const design = page([aligned(figma)]);
+      assert.deepEqual(paths(await run(design, html(css)), 'fail'), []);
+      assert.deepEqual(paths(await run(design, html(figma === 'TOP' ? 'center' : 'start')), 'fail'), ['1:2 box.y']);
+    }
+  });
+
   it('말줄임되거나 글자만큼만 넓은 요소도 글자가 놓인 위치로 비교한다', async () => {
     const centered = (width: number): FigmaNode => ({
       ...text('1:2', 0, 0),
