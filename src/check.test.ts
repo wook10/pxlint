@@ -832,6 +832,18 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(await failures(3), ['1:4 box.x']);
   });
 
+  it('skip한 값이 지금 다르면 이유 뒤에 차이를 붙이고, 판정은 바꾸지 않는다', async () => {
+    const design = page([box('1:2', 0, { fills: [solid(255, 0, 0)] })]);
+    const html = (height: number) => `<div data-figma-id="1:2" style="width:100px;height:${height}px;background:red"></div>`;
+    const reasonOf = async (height: number) => {
+      const result = await run(design, html(height), { '1:2': { skip: { 'box.height': '내용이 더 김' } } });
+      assert.equal(verdictOf(result), 'pass');
+      return result.layers.flatMap(({ findings }) => findings).find(({ path, status }) => path === 'box.height' && status === 'note')!.reason;
+    };
+    assert.equal(await reasonOf(40), '내용이 더 김');
+    assert.equal(await reasonOf(52), '내용이 더 김 (지금 차이: box.height: 시안 40, 화면 52 (+12))');
+  });
+
   it('글자 안에 따로 연결한 글자가 있으면 빼고 재고, 연결하지 않았으면 함께 잰다', async () => {
     const html = '<h2 data-figma-id="1:2" style="display:flex;gap:6px;font:inherit">Save <span data-figma-id="1:3">Save</span></h2>';
     const inner = text('1:3', textWidth + 6, 0);

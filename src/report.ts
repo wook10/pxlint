@@ -67,7 +67,7 @@ export function countAutoLinked({ layers }: CheckResult): number {
   return layers.filter(({ isAutoLinked }) => isAutoLinked).length;
 }
 
-function describe({ path, design, rendered, delta, reason }: Finding, origin: string | undefined): string {
+export function describe({ path, design, rendered, delta, reason }: Finding, origin: string | undefined): string {
   if (reason) {
     const value = design ?? rendered;
     return `${path}: ${reason}${value === undefined ? '' : ` (${format(value)})`}`;
