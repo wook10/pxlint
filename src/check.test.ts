@@ -396,6 +396,16 @@ describe('check', { concurrency: 4 }, () => {
     assert.deepEqual(paths(await run(design, html(44, '#fff')), 'fail'), ['1:3 typography.color', '1:4 box.height']);
   });
 
+  it('그라데이션 글자를 글자 모양으로 자른 배경으로 만들면 참고로만 남긴다', async () => {
+    const gradient = { type: 'GRADIENT_LINEAR', blendMode: 'NORMAL' };
+    const design = page([{ ...text('1:2', 10, 10), fills: [gradient] }]);
+    const html = (clip: string) => `<p data-figma-id="1:2" style="position:absolute;top:10px;left:10px;color:transparent;
+      background:linear-gradient(red,#04c);background-clip:${clip}">Save</p>`;
+    const clipped = await run(design, html('text'));
+    assert.deepEqual([paths(clipped, 'unchecked'), paths(clipped, 'note')], [[], ['1:2 typography.color']]);
+    assert.deepEqual(paths(await run(design, html('border-box')), 'unchecked'), ['1:2 fill.background']);
+  });
+
   it('한 줄 글자는 행간이 달라도 놓인 위치로 비교하고, 여러 줄이면 행간을 비교한다', async () => {
     const html = (top: number, body = 'Save') =>
       `<p data-figma-id="1:2" style="position:absolute;top:${top}px;line-height:30px">${body}</p>`;

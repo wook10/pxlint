@@ -30,6 +30,8 @@ export interface Measured {
   /** 요소 뒤로 비치는 불투명한 배경색 */
   backdrop?: RGBA;
   hasBackgroundImage: boolean;
+  /** 배경을 글자 모양으로 잘라 글자를 칠했는지 */
+  isClippedToText: boolean;
   /** 상자 밖으로 나간 내용을 잘라내는지 */
   clips: boolean;
   padding: { top: number; right: number; bottom: number; left: number };
@@ -380,6 +382,7 @@ function measureInPage(elements: Element[]): Measured[] {
       background: background.a > 0 ? background : undefined,
       backdrop: backdropOf(element),
       hasBackgroundImage: style.backgroundImage !== 'none',
+      isClippedToText: style.backgroundClip === 'text',
       clips: style.overflowX !== 'visible',
       padding: {
         top: parseFloat(style.paddingTop),
