@@ -170,7 +170,7 @@ footer span { margin-right: auto }
 </div>
 
 <div class="band">
-  <p class="tally"><span>Checks a page in 2 seconds.</span> <span>Catches <span class="count" id="caught" role="img" aria-label="96"></span>% of mistakes</span> <span>with <code>--strict</code>.</span></p>
+  <p class="tally"><span>Checks a page in 2 seconds.</span> <span>Catches <span class="count" id="caught" role="img" aria-label="99"></span>% of mistakes</span> <span>with <code>--strict</code>.</span></p>
   <a href="#measured">How we measured</a>
 </div>
 
@@ -285,14 +285,14 @@ npx pxlint spec</code></pre>
 
     <article id="measured" hidden>
       <h1>How we measured</h1>
-      <p>The numbers on the front page come from two saved screens of a real app, measured with version 0.6.0.</p>
+      <p>The numbers on the front page come from two saved screens of a real app, measured with version 0.7.0.</p>
       <section id="speed">
         <h2>Speed</h2>
         <p>We ran one pxlint command on both screens six times, starting the browser included. It compared 3,179 values in about 4.3 seconds, a little over two seconds a screen. Your time depends on your screens and your computer.</p>
       </section>
       <section id="accuracy">
         <h2>Mistakes caught</h2>
-        <p>We planted small mistakes in those screens, one at a time, such as a wrong color, text moved by 2px, or a hidden element. 190 of them changed the screen. With <code>--strict</code>, pxlint stopped on 182. Without it, 159 failed and the other 23 were only marked for review. All 8 it missed were on values we had told it to skip.</p>
+        <p>We planted small mistakes in those screens, one at a time, such as a wrong color, text moved by 2px, or a hidden element. 190 of them changed the screen. With <code>--strict</code>, pxlint stopped on 188. Without it, 165 failed and the other 23 were only marked for review. Both mistakes it missed were on values we had told it to skip.</p>
         <p>Both screens use mapping files that link some layers by hand and skip some values, and both passed before we planted anything.</p>
         <p>We haven’t measured how often pxlint raises a false alarm.</p>
       </section>
@@ -331,12 +331,12 @@ npx pxlint spec</code></pre>
     }
   };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    show(96);
+    show(99);
   } else {
     const start = performance.now();
     const tick = () => {
       const done = Math.min(1, (performance.now() - start) / 2000);
-      show(96 * (1 - (1 - done) ** 3));
+      show(99 * (1 - (1 - done) ** 3));
       if (done < 1) requestAnimationFrame(tick);
     };
     tick();
