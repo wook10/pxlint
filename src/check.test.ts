@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -255,6 +255,32 @@ describe('check', { concurrency: 4 }, () => {
     const result = await run(page([design]), `<p data-figma-id="1:2" style="font-family:'Missing Font',sans-serif">Save</p>`);
     assert.deepEqual(paths(result, 'fail'), ['1:2 typography.fontFamily']);
     assert.match(renderReport(result), new RegExp(`^폰트부터 확인하세요.*\\n.*시안 Missing Font, 화면 ${fontFamily}`));
+  });
+
+  it('다른 이름의 웹폰트나 굵기 이름만 다른 글꼴로 그려지면 실패한다', async () => {
+    // 저장소에 글꼴 파일을 두지 않으려고 Playwright에 든 아이콘 글꼴을 웹폰트로 쓴다.
+    const assets = new URL('../node_modules/playwright-core/lib/vite/traceViewer/', import.meta.url);
+    const file = (await readdir(assets)).find((name) => name.endsWith('.ttf'))!;
+    const source = `url(data:font/ttf;base64,${(await readFile(new URL(file, assets))).toString('base64')})`;
+    const design = text('1:2', 0, 0);
+    design.style!.fontFamily = 'Missing Font';
+    const draw = (face: string, families: string) =>
+      run(page([design]), `<style>@font-face { font-family: '${face}'; src: ${source} }</style>
+        <p data-figma-id="1:2" style="font-family:${families}">&#xea60;</p>`);
+    const failsFont = async (result: Promise<CheckResult>) => paths(await result, 'fail').includes('1:2 typography.fontFamily');
+
+    assert.equal(await failsFont(draw('MyWeb', "'Missing Font', MyWeb")), true);
+    // 파일 안의 이름이 달라도 CSS에서 시안 이름으로 불렀으면 같은 글꼴이다.
+    assert.equal(await failsFont(draw('Missing Font', "'Missing Font'")), false);
+
+    const scripted = run(page([design]), `<p data-figma-id="1:2" style="font-family:'Missing Font'">&#xea60;</p>
+      <script>document.fonts.add(new FontFace('Missing Font', '${source}'))
+      document.fonts.forEach((face) => face.load())</script>`);
+    assert.equal(await failsFont(scripted), false);
+
+    const black = text('1:2', 0, 0);
+    black.style!.fontFamily = `${fontFamily} Black`;
+    assert.equal(await failsFont(run(page([black]), '<p data-figma-id="1:2">Save</p>')), true);
   });
 
   it('일부러 바꾼 글꼴은 그 글꼴로 그려졌는지 확인하고, 달라지는 글자 폭은 참고로 남긴다', async () => {
